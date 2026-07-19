@@ -97,5 +97,57 @@
     };
   }
 
-  return { TERRAIN, DIR, ENEMY_TYPE, ENEMY_POINTS, ENEMY_HP, GRID, CELL, TANK_SIZE, INITIAL_MAP, loadMap, isBlockingTerrain, bulletTerrainEffect, applyBulletToCell, createGame };
+  function canTankOccupy(state, x, y, ignoreTank) {
+    // Check if 2x2 footprint is out of bounds
+    if (x < 0 || y < 0 || x + TANK_SIZE > GRID || y + TANK_SIZE > GRID) {
+      return false;
+    }
+    // Check blocking terrain in any of the 2x2 cells
+    for (let dy = 0; dy < TANK_SIZE; dy++) {
+      for (let dx = 0; dx < TANK_SIZE; dx++) {
+        if (isBlockingTerrain(state.map[y + dy][x + dx])) {
+          return false;
+        }
+      }
+    }
+    // Check overlap with other tanks
+    const tanksToCheck = [state.player, ...state.enemies].filter(t => t && t !== ignoreTank);
+    for (const tank of tanksToCheck) {
+      // AABB overlap check: [x, x+1] intersects [tank.x, tank.x+1] AND [y, y+1] intersects [tank.y, tank.y+1]
+      const xOverlap = !(x + 1 < tank.x || x > tank.x + 1);
+      const yOverlap = !(y + 1 < tank.y || y > tank.y + 1);
+      if (xOverlap && yOverlap) {
+        return false;
+      }
+    }
+    return true;
+  }
+
+  function moveTank(state, tank, dir) {
+    tank.dir = dir;
+    let nextX = tank.x;
+    let nextY = tank.y;
+    switch (dir) {
+      case DIR.UP:
+        nextY = tank.y - 1;
+        break;
+      case DIR.DOWN:
+        nextY = tank.y + 1;
+        break;
+      case DIR.LEFT:
+        nextX = tank.x - 1;
+        break;
+      case DIR.RIGHT:
+        nextX = tank.x + 1;
+        break;
+    }
+    if (canTankOccupy(state, nextX, nextY, tank)) {
+      tank.x = nextX;
+      tank.y = nextY;
+      return true;
+    }
+    return false;
+  }
+
+  return { TERRAIN, DIR, ENEMY_TYPE, ENEMY_POINTS, ENEMY_HP, GRID, CELL, TANK_SIZE, INITIAL_MAP, loadMap, isBlockingTerrain, bulletTerrainEffect, applyBulletToCell, createGame, canTankOccupy, moveTank };
 });
