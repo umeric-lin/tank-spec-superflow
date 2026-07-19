@@ -261,3 +261,17 @@ test('togglePause 冻结/恢复', () => {
   E.togglePause(s);
   assert.strictEqual(s.paused, false);
 });
+
+test('handleInput: move 设置玩家朝向并尝试移动; fire 开火; pause 切换; restart 重置', () => {
+  const E = Engine; const s = E.createGame();
+  s.player = { x: 13, y: 20, dir: E.DIR.UP, alive: true, invulnTimer: 0, bullet: null };
+  E.handleInput(s, { type: 'move', dir: E.DIR.LEFT });
+  assert.strictEqual(s.player.dir, E.DIR.LEFT);
+  E.handleInput(s, { type: 'fire' });
+  assert.ok(s.player.bullet);
+  E.handleInput(s, { type: 'pause' });
+  assert.strictEqual(s.paused, true);
+  s.status = 'lost';
+  E.handleInput(s, { type: 'restart' });
+  assert.strictEqual(s.status, 'playing');
+});

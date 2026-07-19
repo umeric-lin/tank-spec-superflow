@@ -1,0 +1,357 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>坦克大战</title>
+  <style>
+    body {
+      margin: 0;
+      padding: 20px;
+      background: #1a1a1a;
+      display: flex;
+      justify-content: center;
+      align-items: center;
+      min-height: 100vh;
+      font-family: Arial, sans-serif;
+    }
+    canvas {
+      border: 4px solid #444;
+      image-rendering: pixelated;
+    }
+  </style>
+</head>
+<body>
+  <canvas id="c" width="720" height="624"></canvas>
+
+  <script src="engine.js"></script>
+  <script>
+    const E = Engine;
+    const canvas = document.getElementById('c');
+    const ctx = canvas.getContext('2d');
+
+    let state = E.createGame();
+    const keys = {};
+    let frameCount = 0;
+
+    // Colors
+    const COLORS = {
+      EMPTY: '#0a0a0a',
+      BRICK: '#8B4513',
+      OCEAN: '#1E90FF',
+      STEEL: '#808080',
+      GRASS: '#228B22',
+      PLAYER: '#00FF00',
+      BASIC: '#FF4444',
+      FAST: '#FF8800',
+      POWER: '#FF00FF',
+      ARMOR: '#888888',
+      BULLET: '#FFFFFF',
+      BASE: '#FFD700',
+      HUD: '#FFFFFF'
+    };
+
+    // Draw terrain base layer
+    function drawTerrainBase() {
+      for (let y = 0; y < E.GRID; y++) {
+        for (let x = 0; x < E.GRID; x++) {
+          const cell = state.map[y][x];
+          if (cell !== E.TERRAIN.GRASS) { // Grass drawn later
+            switch (cell) {
+              case E.TERRAIN.BRICK:
+                ctx.fillStyle = COLORS.BRICK;
+                break;
+              case E.TERRAIN.OCEAN:
+                ctx.fillStyle = COLORS.OCEAN;
+                break;
+              case E.TERRAIN.STEEL:
+                ctx.fillStyle = COLORS.STEEL;
+                break;
+              default:
+                ctx.fillStyle = COLORS.EMPTY;
+            }
+            ctx.fillRect(x * E.CELL, y * E.CELL, E.CELL, E.CELL);
+          } else {
+            // Empty under grass
+            ctx.fillStyle = COLORS.EMPTY;
+            ctx.fillRect(x * E.CELL, y * E.CELL, E.CELL, E.CELL);
+          }
+        }
+      }
+    }
+
+    // Draw a tank
+    function drawTank(tank, isPlayer) {
+      const x = tank.x * E.CELL;
+      const y = tank.y * E.CELL;
+      const size = E.TANK_SIZE * E.CELL;
+
+      // Skip drawing if invulnerable and flickering
+      if (isPlayer && tank.invulnTimer > 0 && frameCount % 10 < 5) {
+        return;
+      }
+
+      // Tank body color
+      if (isPlayer) {
+        ctx.fillStyle = COLORS.PLAYER;
+      } else {
+        switch (tank.type) {
+          case E.ENEMY_TYPE.BASIC:
+            ctx.fillStyle = COLORS.BASIC;
+            break;
+          case E.ENEMY_TYPE.FAST:
+            ctx.fillStyle = COLORS.FAST;
+            break;
+          case E.ENEMY_TYPE.POWER:
+            ctx.fillStyle = COLORS.POWER;
+            break;
+          case E.ENEMY_TYPE.ARMOR:
+            ctx.fillStyle = COLORS.ARMOR;
+            // Draw damage indicators for armor
+            if (tank.hp < 4) {
+              ctx.fillStyle = '#555555';
+            }
+            break;
+        }
+      }
+
+      // Draw tank body
+      ctx.fillRect(x + 2, y + 2, size - 4, size - 4);
+
+      // Draw barrel
+      ctx.fillStyle = isPlayer ? '#00AA00' : '#AA0000';
+      const centerX = x + size / 2;
+      const centerY = y + size / 2;
+      const barrelLength = size / 2;
+
+      switch (tank.dir) {
+        case E.DIR.UP:
+          ctx.fillRect(centerX - 3, y - barrelLength + 4, 6, barrelLength);
+          break;
+        case E.DIR.DOWN:
+          ctx.fillRect(centerX - 3, centerY, 6, barrelLength);
+          break;
+        case E.DIR.LEFT:
+          ctx.fillRect(x - barrelLength + 4, centerY - 3, barrelLength, 6);
+          break;
+        case E.DIR.RIGHT:
+          ctx.fillRect(centerX, centerY - 3, barrelLength, 6);
+          break;
+      }
+    }
+
+    // Draw a bullet
+    function drawBullet(bullet) {
+      ctx.fillStyle = COLORS.BULLET;
+      ctx.fillRect(
+        bullet.x * E.CELL + E.CELL / 4,
+        bullet.y * E.CELL + E.CELL / 4,
+        E.CELL / 2,
+        E.CELL / 2
+      );
+    }
+
+    // Draw base
+    function drawBase() {
+      const x = E.BASE_POS.x * E.CELL;
+      const y = E.BASE_POS.y * E.CELL;
+      const size = E.TANK_SIZE * E.CELL;
+
+      ctx.fillStyle = COLORS.BASE;
+      ctx.fillRect(x + 4, y + 4, size - 8, size - 8);
+
+      // Draw base flag appearance
+      ctx.fillStyle = '#FF4444';
+      ctx.fillRect(x + size/2 - 2, y + 4, 4, size/3);
+      ctx.fillRect(x + size/2, y + 4, size/3, size/6);
+    }
+
+    // Draw grass overlay layer
+    function drawGrassOverlay() {
+      for (let y = 0; y < E.GRID; y++) {
+        for (let x = 0; x < E.GRID; x++) {
+          if (state.map[y][x] === E.TERRAIN.GRASS) {
+            ctx.fillStyle = COLORS.GRASS;
+            ctx.globalAlpha = 0.8;
+            ctx.fillRect(x * E.CELL, y * E.CELL, E.CELL, E.CELL);
+            ctx.globalAlpha = 1.0;
+          }
+        }
+      }
+    }
+
+    // Draw HUD sidebar
+    function drawHUD() {
+      const hudX = E.GRID * E.CELL;
+      const hudWidth = canvas.width - hudX;
+
+      // Background
+      ctx.fillStyle = '#111111';
+      ctx.fillRect(hudX, 0, hudWidth, canvas.height);
+
+      ctx.fillStyle = COLORS.HUD;
+      ctx.font = '16px Arial';
+
+      // Lives
+      ctx.fillText(`生命: ${state.lives}`, hudX + 10, 40);
+
+      // Score
+      ctx.fillText(`得分: ${state.score}`, hudX + 10, 80);
+
+      // Enemies remaining
+      ctx.fillText(`剩余: ${20 - state.destroyed}`, hudX + 10, 120);
+
+      // Controls
+      ctx.font = '12px Arial';
+      ctx.fillStyle = '#888888';
+      ctx.fillText('方向键/WASD: 移动', hudX + 10, 180);
+      ctx.fillText('空格/J: 开火', hudX + 10, 205);
+      ctx.fillText('P/ESC: 暂停', hudX + 10, 230);
+      ctx.fillText('Enter/R: 重来', hudX + 10, 255);
+    }
+
+    // Draw overlay for pause/win/lose
+    function drawOverlay() {
+      if (state.status !== 'playing' || state.paused) {
+        ctx.fillStyle = 'rgba(0, 0, 0, 0.7)';
+        ctx.fillRect(0, 0, E.GRID * E.CELL, canvas.height);
+
+        ctx.fillStyle = '#FFFFFF';
+        ctx.font = '32px Arial';
+        ctx.textAlign = 'center';
+
+        let message = '';
+        if (state.status === 'won') {
+          message = '胜利!';
+        } else if (state.status === 'lost') {
+          message = '失败!';
+        } else if (state.paused) {
+          message = '暂停';
+        }
+
+        ctx.fillText(message, E.GRID * E.CELL / 2, canvas.height / 2 - 20);
+
+        ctx.font = '16px Arial';
+        ctx.fillText('按 Enter 或 R 重来', E.GRID * E.CELL / 2, canvas.height / 2 + 20);
+
+        ctx.textAlign = 'left';
+      }
+    }
+
+    // Main render function
+    function render() {
+      frameCount++;
+
+      // Layer 1: Terrain base
+      drawTerrainBase();
+
+      // Layer 2: Tanks, bullets, base
+      if (state.player.alive) {
+        drawTank(state.player, true);
+      }
+      for (const enemy of state.enemies) {
+        drawTank(enemy, false);
+      }
+
+      if (state.player.bullet) {
+        drawBullet(state.player.bullet);
+      }
+      for (const enemy of state.enemies) {
+        if (enemy.bullet) {
+          drawBullet(enemy.bullet);
+        }
+      }
+
+      drawBase();
+
+      // Layer 3: Grass overlay
+      drawGrassOverlay();
+
+      // HUD
+      drawHUD();
+
+      // Overlay
+      drawOverlay();
+    }
+
+    // Input handling
+    document.addEventListener('keydown', (e) => {
+      keys[e.key.toLowerCase()] = true;
+
+      // One-time actions
+      if (e.key.toLowerCase() === 'p' || e.key === 'Escape') {
+        E.handleInput(state, { type: 'pause' });
+        e.preventDefault();
+      }
+      if ((e.key === 'Enter' || e.key.toLowerCase() === 'r') &&
+          (state.status !== 'playing' || state.paused)) {
+        E.handleInput(state, { type: 'restart' });
+        e.preventDefault();
+      }
+      if (e.key === ' ' || e.key.toLowerCase() === 'j') {
+        // Fire on keydown
+        if (state.status === 'playing' && !state.paused) {
+          E.handleInput(state, { type: 'fire' });
+        }
+        e.preventDefault();
+      }
+
+      // Prevent arrow keys from scrolling
+      if (['ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', ' '].includes(e.key)) {
+        e.preventDefault();
+      }
+    });
+
+    document.addEventListener('keyup', (e) => {
+      keys[e.key.toLowerCase()] = false;
+    });
+
+    // Game loop with fixed timestep
+    const FIXED_DT = 1; // 1 unit = 0.1 seconds (100ms), matching engine.js timing
+    const TIMESTEP_MS = 100; // 100ms per step, ~10 steps per second
+    let accumulator = 0;
+    let lastTime = 0;
+
+    function loop(currentTime) {
+      if (lastTime === 0) {
+        lastTime = currentTime;
+        requestAnimationFrame(loop);
+        return;
+      }
+
+      const deltaTime = currentTime - lastTime;
+      lastTime = currentTime;
+      accumulator += deltaTime;
+
+      // Fixed timestep updates
+      while (accumulator >= TIMESTEP_MS) {
+        // Build input from held keys for this step
+        let input = null;
+
+        if (keys['arrowup'] || keys['w']) {
+          input = { type: 'move', dir: E.DIR.UP };
+        } else if (keys['arrowdown'] || keys['s']) {
+          input = { type: 'move', dir: E.DIR.DOWN };
+        } else if (keys['arrowleft'] || keys['a']) {
+          input = { type: 'move', dir: E.DIR.LEFT };
+        } else if (keys['arrowright'] || keys['d']) {
+          input = { type: 'move', dir: E.DIR.RIGHT };
+        }
+
+        // Step the game
+        E.step(state, FIXED_DT, input);
+
+        accumulator -= TIMESTEP_MS;
+      }
+
+      // Render
+      render();
+
+      requestAnimationFrame(loop);
+    }
+
+    // Start the game loop
+    requestAnimationFrame(loop);
+  </script>
+</body>
+</html>
