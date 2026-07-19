@@ -1,0 +1,45 @@
+# .spec-superflow.yaml — lightweight state machine
+# Derived data. Always rebuildable from artifacts. Lost/corrupt → fall back to content-level detection.
+
+# === Core state ===
+state: approved-for-build
+workflow: full
+revision: null
+
+# === Hashes (fast staleness detection) ===
+artifacts_hash: sha256:79e95f58fa357d2289bb78a63ff3395f014c3426535638a9105a70de18625c67
+contract_hash: sha256:bb3a7b117659139c0f9027009b8dce50fa3e921a6565d056c6e28f390f2da8d2
+
+# === Execution progress ===
+execution_mode: null
+execution_plan_hash: null
+execution_plan_revision: null
+batches_completed: 0
+test_result: null
+spec_merged: false
+
+# === Metadata ===
+change_name: tank-battle-web
+last_transition: 2026-07-19T12:23:45.118Z
+last_transition_from: bridging
+last_transition_to: approved-for-build
+
+# === Decision points ===
+dp_0_decisions: 变更名: tank-battle-web; 意图: 网页版坦克大战(Canvas渲染,消灭20辆敌方坦克并守卫大本营); 技术栈: 原生HTML/CSS/JS+Canvas零依赖单文件可运行; 范围: 聚焦核心玩法,暂不含音效/多关卡/触屏控制/道具系统; 沟通: 先起草方案再审阅
+dp_0_result: confirmed
+dp_0_confirmed: true
+dp_0_timestamp: 2026-07-19T11:30:17Z
+dp_1_result: confirmed: 网页版坦克大战(Canvas零依赖单文件);固定战场5地形(空白/砖块/海洋/钢铁/草地,草地遮盖/海洋挡坦不挡弹/钢铁全挡不可破坏);消灭20辆3点定时刷新敌方坦克守卫大本营;己方3命复活;4种敌坦+半随机AI+击杀计分;非目标:音效/多关卡/触屏/道具/联机
+dp_1_timestamp: 2026-07-19T11:41:38Z
+dp_2_result: approved: 4件套(proposal/specs/design/tasks)审阅通过; 7 capability ~45可测试需求; 10设计决策(逻辑抽离engine.js+Node单测/固定步长/26x26 AABB/三层渲染草地遮盖/半随机AI); 7 TDD批次
+dp_2_timestamp: 2026-07-19T12:18:48Z
+dp_3_result: approved: 执行合同通过; 7 wave serial(线性依赖); ~45 SHALL 需求全覆盖无未映射; 无遗留歧义(Decision1文件结构/基地任意子弹击中均已确认); DP-4 由 build-executor 运行 recommend/plan
+dp_3_timestamp: 2026-07-19T12:23:44Z
+dp_4_result: null
+dp_4_timestamp: null
+dp_5_result: null
+dp_5_timestamp: null
+dp_6_result: null
+dp_6_timestamp: null
+dp_7_result: null
+dp_7_timestamp: null
