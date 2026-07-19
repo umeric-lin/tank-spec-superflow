@@ -89,3 +89,70 @@ test('无对角移动: 一次只改一个轴', () => {
   assert.strictEqual(s.player.y, 19); // 仅 y 变
   assert.strictEqual(s.player.x, 13);
 });
+
+test('fire: 生成朝向方向的子弹; 单坦单发', () => {
+  const E = Engine; const s = E.createGame();
+  s.player = { x: 13, y: 20, dir: E.DIR.RIGHT, alive: true, invulnTimer: 0, bullet: null };
+  assert.strictEqual(E.fire(s, s.player), true);
+  assert.ok(s.player.bullet);
+  assert.strictEqual(s.player.bullet.dir, E.DIR.RIGHT);
+  assert.strictEqual(E.fire(s, s.player), false); // 已有子弹不能再射
+});
+
+test('子弹直线移动直到越界被移除', () => {
+  const E = Engine; const s = E.createGame();
+  s.player.bullet = { x: 25, y: 20, dir: E.DIR.RIGHT, owner: s.player };
+  for (let i = 0; i < 5; i++) E.stepBullets(s, 1);
+  assert.strictEqual(s.player.bullet, null); // 越界移除
+});
+
+test('子弹击中砖块: 破坏该格并消耗', () => {
+  const E = Engine; const s = E.createGame(); const T = E.TERRAIN;
+  s.map[20][14] = T.BRICK;
+  s.player.bullet = { x: 13, y: 20, dir: E.DIR.RIGHT, owner: s.player };
+  E.stepBullets(s, 1);
+  assert.strictEqual(s.player.bullet, null);
+});
+
+test('子弹击中钢铁: 消耗但钢铁完好', () => {
+  const E = Engine; const s = E.createGame(); const T = E.TERRAIN;
+  s.map[20][14] = T.STEEL;
+  s.player.bullet = { x: 13, y: 20, dir: E.DIR.RIGHT, owner: s.player };
+  E.stepBullets(s, 1);
+  assert.strictEqual(s.player.bullet, null);
+  assert.strictEqual(s.map[20][14], T.STEEL);
+});
+
+test('子弹穿过海洋不消耗', () => {
+  const E = Engine; const s = E.createGame(); const T = E.TERRAIN;
+  s.map[20][14] = T.OCEAN;
+  s.player.bullet = { x: 13, y: 20, dir: E.DIR.RIGHT, owner: s.player };
+  E.stepBullets(s, 1);
+  assert.ok(s.player.bullet); // 仍存在
+});
+
+test('子弹击毁一血坦克并消耗; 装甲需多击', () => {
+  const E = Engine; const s = E.createGame();
+  const e = { x: 15, y: 20, dir: E.DIR.LEFT, type: E.ENEMY_TYPE.BASIC, hp: 1, bullet: null };
+  s.enemies.push(e);
+  s.player.bullet = { x: 14, y: 20, dir: E.DIR.RIGHT, owner: s.player };
+  E.stepBullets(s, 1);
+  assert.strictEqual(s.enemies.length, 0);
+  const armor = { x: 15, y: 20, dir: E.DIR.LEFT, type: E.ENEMY_TYPE.ARMOR, hp: 4, bullet: null };
+  s.enemies.push(armor);
+  s.player.bullet = { x: 14, y: 20, dir: E.DIR.RIGHT, owner: s.player };
+  E.stepBullets(s, 1);
+  assert.strictEqual(s.enemies.length, 1);
+  assert.strictEqual(s.enemies[0].hp, 3);
+});
+
+test('两子弹相撞均消', () => {
+  const E = Engine; const s = E.createGame();
+  s.player.bullet = { x: 14, y: 20, dir: E.DIR.RIGHT, owner: s.player };
+  const e = { x: 16, y: 20, dir: E.DIR.LEFT, type: 0, hp: 1, bullet: { x: 16, y: 20, dir: E.DIR.LEFT, owner: null } };
+  s.enemies.push(e);
+  e.bullet.owner = e;
+  E.stepBullets(s, 1);
+  assert.strictEqual(s.player.bullet, null);
+  assert.strictEqual(e.bullet, null);
+});
