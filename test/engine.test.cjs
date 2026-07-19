@@ -15,7 +15,7 @@ test('loadMap 返回 26×26 网格且含五种地形', () => {
   assert.strictEqual(m[0].length, 26);
   const types = new Set([].concat(...m));
   for (const t of [E.TERRAIN.EMPTY, E.TERRAIN.BRICK, E.TERRAIN.OCEAN, E.TERRAIN.STEEL, E.TERRAIN.GRASS]) {
-    assert.ok(types.has(t), '缺少地形 ${t}');
+    assert.ok(types.has(t), `缺少地形 ${t}`);
   }
 });
 
