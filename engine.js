@@ -10,7 +10,7 @@
   const GRID = 26, CELL = 24, TANK_SIZE = 2;
 const SPAWN_POINTS = [{ x: 4, y: 0 }, { x: 12, y: 0 }, { x: 20, y: 0 }];
 const BASE_POS = { x: 12, y: 24 }; // Base area top-left corner (covers 12-13 x, 24-25 y)
-const INVULN_DURATION = 250; // ~2.5 seconds (units match dt usage)
+const INVULN_DURATION = 25; // ~2.5 seconds (units match dt usage)
 const SPAWN_INTERVAL = 30; // ~3 seconds
 
   // INITIAL_MAP: 26×26, all terrain types, base at bottom-center, 3 spawns at top
