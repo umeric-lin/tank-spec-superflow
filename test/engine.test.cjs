@@ -198,3 +198,66 @@ test('刷新点被占用时改选或延迟', () => {
   E.spawnEnemy(s); // 应改选其他点
   assert.ok(s.enemies.length === before + 1 || s.enemies.length === before, '改选或延迟, 不重叠');
 });
+
+test('玩家被击毁消耗 1 命; 仍有命则复活+无敌', () => {
+  const E = Engine; const s = E.createGame();
+  s.lives = 3;
+  E.destroyTank(s, s.player);
+  assert.strictEqual(s.lives, 2);
+  assert.ok(s.player.alive);
+  assert.ok(s.player.invulnTimer > 0);
+});
+
+test('第三命耗尽即失败', () => {
+  const E = Engine; const s = E.createGame();
+  s.lives = 1;
+  E.destroyTank(s, s.player);
+  assert.strictEqual(s.status, 'lost');
+});
+
+test('消灭第 20 个敌方获胜', () => {
+  const E = Engine; const s = E.createGame();
+  s.destroyed = 19;
+  const e = { x: 15, y: 20, dir: 1, type: E.ENEMY_TYPE.BASIC, hp: 1, bullet: null };
+  s.enemies.push(e);
+  s.player.bullet = { x: 14, y: 20, dir: E.DIR.RIGHT, owner: s.player };
+  E.stepBullets(s, 1); // 击毁第20个
+  assert.strictEqual(s.destroyed, 20);
+  assert.strictEqual(s.status, 'won');
+});
+
+test('击毁敌方加分: basic=100', () => {
+  const E = Engine; const s = E.createGame();
+  const e = { x: 15, y: 20, dir: 1, type: E.ENEMY_TYPE.BASIC, hp: 1, bullet: null };
+  s.enemies.push(e);
+  s.player.bullet = { x: 14, y: 20, dir: E.DIR.RIGHT, owner: s.player };
+  E.stepBullets(s, 1);
+  assert.strictEqual(s.score, 100);
+  assert.strictEqual(s.destroyed, 1);
+});
+
+test('大本营被任意子弹击中即失败', () => {
+  const E = Engine; const s = E.createGame();
+  s.player.bullet = { x: E.BASE_POS.x, y: E.BASE_POS.y, dir: E.DIR.RIGHT, owner: s.player };
+  E.stepBullets(s, 1);
+  assert.strictEqual(s.status, 'lost');
+});
+
+test('resetGame 恢复初始: 3命/0敌/0分/地图复原', () => {
+  const E = Engine; const s = E.createGame();
+  s.lives = 1; s.score = 500; s.destroyed = 5; s.spawned = 5; s.status = 'lost';
+  E.resetGame(s);
+  assert.strictEqual(s.lives, 3);
+  assert.strictEqual(s.score, 0);
+  assert.strictEqual(s.destroyed, 0);
+  assert.strictEqual(s.spawned, 0);
+  assert.strictEqual(s.status, 'playing');
+});
+
+test('togglePause 冻结/恢复', () => {
+  const E = Engine; const s = E.createGame();
+  E.togglePause(s);
+  assert.strictEqual(s.paused, true);
+  E.togglePause(s);
+  assert.strictEqual(s.paused, false);
+});

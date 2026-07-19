@@ -9,6 +9,9 @@
   const ENEMY_HP = { 0: 1, 1: 1, 2: 1, 3: 4 };
   const GRID = 26, CELL = 24, TANK_SIZE = 2;
 const SPAWN_POINTS = [{ x: 4, y: 0 }, { x: 12, y: 0 }, { x: 20, y: 0 }];
+const BASE_POS = { x: 12, y: 24 }; // Base area top-left corner (covers 12-13 x, 24-25 y)
+const INVULN_DURATION = 250; // ~2.5 seconds (units match dt usage)
+const SPAWN_INTERVAL = 30; // ~3 seconds
 
   // INITIAL_MAP: 26×26, all terrain types, base at bottom-center, 3 spawns at top
   // Note: BASE_POS and SPAWN_POINTS will be defined in later waves; just placing them here as comments
@@ -213,10 +216,23 @@ const SPAWN_POINTS = [{ x: 4, y: 0 }, { x: 12, y: 0 }, { x: 20, y: 0 }];
       }
     }
 
+    // Helper: check if position hits base
+    const hitsBase = (x, y) => {
+      return (x >= BASE_POS.x && x < BASE_POS.x + 2 &&
+              y >= BASE_POS.y && y < BASE_POS.y + 2);
+    };
+
     // Process each bullet
     for (const bullet of activeBullets) {
       // Skip if bullet was already removed by a previous interaction
       if (!bullet.owner.bullet || bullet.owner.bullet !== bullet) {
+        continue;
+      }
+
+      // Check 0: Check base hit at current position (before moving)
+      if (hitsBase(bullet.x, bullet.y)) {
+        hitBase(state);
+        bullet.owner.bullet = null;
         continue;
       }
 
@@ -242,6 +258,13 @@ const SPAWN_POINTS = [{ x: 4, y: 0 }, { x: 12, y: 0 }, { x: 20, y: 0 }];
 
       // Step 2: Check out of bounds
       if (newX < 0 || newX >= GRID || newY < 0 || newY >= GRID) {
+        bullet.owner.bullet = null;
+        continue;
+      }
+
+      // Check 2a: Check base hit at new position
+      if (hitsBase(newX, newY)) {
+        hitBase(state);
         bullet.owner.bullet = null;
         continue;
       }
@@ -280,7 +303,7 @@ const SPAWN_POINTS = [{ x: 4, y: 0 }, { x: 12, y: 0 }, { x: 20, y: 0 }];
             // Player is invulnerable, just consume bullet
             bullet.owner.bullet = null;
           } else {
-            // TODO w6: destroyTank(state, player)
+            destroyTank(state, state.player);
             bullet.owner.bullet = null;
           }
         } else {
@@ -289,11 +312,7 @@ const SPAWN_POINTS = [{ x: 4, y: 0 }, { x: 12, y: 0 }, { x: 20, y: 0 }];
             hitTank.hp -= 1;
             bullet.owner.bullet = null;
           } else {
-            // Remove enemy from state.enemies
-            const index = state.enemies.indexOf(hitTank);
-            if (index !== -1) {
-              state.enemies.splice(index, 1);
-            }
+            destroyTank(state, hitTank);
             bullet.owner.bullet = null;
           }
         }
@@ -310,6 +329,116 @@ const SPAWN_POINTS = [{ x: 4, y: 0 }, { x: 12, y: 0 }, { x: 20, y: 0 }];
           break;
         }
       }
+    }
+  }
+
+  function destroyTank(state, tank) {
+    if (tank === state.player) {
+      state.lives -= 1;
+      if (state.lives > 0) {
+        // Respawn player at spawn point
+        state.player.x = 11;
+        state.player.y = 22;
+        state.player.alive = true;
+        state.player.invulnTimer = INVULN_DURATION;
+        state.player.bullet = null;
+      } else {
+        state.status = 'lost';
+        state.player.alive = false;
+      }
+    } else {
+      // Enemy tank
+      const index = state.enemies.indexOf(tank);
+      if (index !== -1) {
+        state.enemies.splice(index, 1);
+      }
+      state.destroyed += 1;
+      state.score += ENEMY_POINTS[tank.type];
+      if (state.destroyed === 20) {
+        state.status = 'won';
+      }
+    }
+  }
+
+  function hitBase(state) {
+    state.status = 'lost';
+  }
+
+  function resetGame(state) {
+    state.map = loadMap();
+    state.lives = 3;
+    state.score = 0;
+    state.spawned = 0;
+    state.destroyed = 0;
+    state.enemies = [];
+    state.player.bullet = null;
+    // Clear all enemy bullets too
+    for (const enemy of state.enemies) {
+      enemy.bullet = null;
+    }
+    state.status = 'playing';
+    state.paused = false;
+    // Reset player
+    state.player.x = 11;
+    state.player.y = 22;
+    state.player.dir = DIR.UP;
+    state.player.alive = true;
+    state.player.invulnTimer = 0;
+    state.player.bullet = null;
+    state.spawnTimer = 0;
+    state.spawnCycle = 0;
+  }
+
+  function togglePause(state) {
+    state.paused = !state.paused;
+  }
+
+  function step(state, dt, input) {
+    if (state.paused || state.status !== 'playing') {
+      return;
+    }
+
+    // Handle input
+    if (input) {
+      handleInput(state, input);
+    }
+
+    // Enemy AI and movement
+    for (const enemy of state.enemies) {
+      enemyAI(state, enemy, dt);
+      moveTank(state, enemy, enemy.dir);
+    }
+
+    // Spawn enemies
+    state.spawnTimer -= dt;
+    if (state.spawnTimer <= 0) {
+      spawnEnemy(state);
+      state.spawnTimer = SPAWN_INTERVAL;
+    }
+
+    // Step bullets
+    stepBullets(state, dt);
+
+    // Decrement invulnerability timer
+    if (state.player.invulnTimer > 0) {
+      state.player.invulnTimer = Math.max(0, state.player.invulnTimer - dt);
+    }
+  }
+
+  function handleInput(state, input) {
+    switch (input.type) {
+      case 'move':
+        moveTank(state, state.player, input.dir);
+        break;
+      case 'fire':
+        fire(state, state.player);
+        break;
+      case 'pause':
+        togglePause(state);
+        break;
+      case 'restart':
+        resetGame(state);
+        break;
     }
   }
 
@@ -390,5 +519,5 @@ const SPAWN_POINTS = [{ x: 4, y: 0 }, { x: 12, y: 0 }, { x: 20, y: 0 }];
     }
   }
 
-  return { TERRAIN, DIR, ENEMY_TYPE, ENEMY_POINTS, ENEMY_HP, GRID, CELL, TANK_SIZE, INITIAL_MAP, loadMap, isBlockingTerrain, bulletTerrainEffect, applyBulletToCell, createGame, canTankOccupy, moveTank, fire, stepBullets, SPAWN_POINTS, spawnEnemy, enemyAI };
+  return { TERRAIN, DIR, ENEMY_TYPE, ENEMY_POINTS, ENEMY_HP, GRID, CELL, TANK_SIZE, INITIAL_MAP, loadMap, isBlockingTerrain, bulletTerrainEffect, applyBulletToCell, createGame, canTankOccupy, moveTank, fire, stepBullets, SPAWN_POINTS, spawnEnemy, enemyAI, BASE_POS, destroyTank, hitBase, resetGame, togglePause, step, handleInput };
 });
