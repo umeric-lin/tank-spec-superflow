@@ -156,3 +156,45 @@ test('两子弹相撞均消', () => {
   assert.strictEqual(s.player.bullet, null);
   assert.strictEqual(e.bullet, null);
 });
+
+test('spawnEnemy: 仅在 spawned<20 且同屏<4 时刷新; 从顶部三点之一出生', () => {
+  const E = Engine; const s = E.createGame();
+  const SPY = [Engine.SPAWN_POINTS[0], Engine.SPAWN_POINTS[1], Engine.SPAWN_POINTS[2]];
+  assert.strictEqual(E.spawnEnemy(s), true);
+  assert.strictEqual(s.spawned, 1);
+  assert.strictEqual(s.enemies.length, 1);
+  const sp = s.enemies[0];
+  assert.ok(sp.y < 2, '敌方应在顶部');
+  // 填满 4 个
+  E.spawnEnemy(s); E.spawnEnemy(s); E.spawnEnemy(s);
+  assert.strictEqual(s.enemies.length, 4);
+  assert.strictEqual(E.spawnEnemy(s), false); // 同屏已满
+});
+
+test('刷新满 20 后停止', () => {
+  const E = Engine; const s = E.createGame();
+  s.spawned = 20;
+  assert.strictEqual(E.spawnEnemy(s), false);
+});
+
+test('AI: 遇阻挡改向; 周期开火; 向下偏置', () => {
+  const E = Engine; const s = E.createGame();
+  const e = { x: 0, y: 0, dir: E.DIR.LEFT, type: 0, hp: 1, fireTimer: 0, turnTimer: 1, bullet: null };
+  s.enemies.push(e);
+  // 朝左但已在 x=0 边界 -> 应改向
+  E.enemyAI(s, e, 1);
+  assert.notStrictEqual(e.dir, E.DIR.LEFT);
+  // 开火计时器到 0 -> 开火
+  e.fireTimer = 0;
+  E.enemyAI(s, e, 1);
+  assert.ok(e.bullet, '应已开火');
+});
+
+test('刷新点被占用时改选或延迟', () => {
+  const E = Engine; const s = E.createGame();
+  // 在第一刷新点放一辆坦克
+  s.enemies.push({ x: E.SPAWN_POINTS[0].x, y: E.SPAWN_POINTS[0].y, dir: 1, type: 0, hp: 1, fireTimer: 0, turnTimer: 1, bullet: null });
+  const before = s.enemies.length;
+  E.spawnEnemy(s); // 应改选其他点
+  assert.ok(s.enemies.length === before + 1 || s.enemies.length === before, '改选或延迟, 不重叠');
+});

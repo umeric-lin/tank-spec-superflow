@@ -8,6 +8,7 @@
   const ENEMY_POINTS = { 0: 100, 1: 200, 2: 300, 3: 400 };
   const ENEMY_HP = { 0: 1, 1: 1, 2: 1, 3: 4 };
   const GRID = 26, CELL = 24, TANK_SIZE = 2;
+const SPAWN_POINTS = [{ x: 4, y: 0 }, { x: 12, y: 0 }, { x: 20, y: 0 }];
 
   // INITIAL_MAP: 26×26, all terrain types, base at bottom-center, 3 spawns at top
   // Note: BASE_POS and SPAWN_POINTS will be defined in later waves; just placing them here as comments
@@ -312,5 +313,82 @@
     }
   }
 
-  return { TERRAIN, DIR, ENEMY_TYPE, ENEMY_POINTS, ENEMY_HP, GRID, CELL, TANK_SIZE, INITIAL_MAP, loadMap, isBlockingTerrain, bulletTerrainEffect, applyBulletToCell, createGame, canTankOccupy, moveTank, fire, stepBullets };
+  function spawnEnemy(state) {
+    if (state.spawned >= 20 || state.enemies.length >= 4) {
+      return false;
+    }
+    // choose spawn point
+    let sp = null;
+    const startIdx = state.spawnCycle % 3;
+    for (let i = 0; i < 3; i++) {
+      const idx = (startIdx + i) % 3;
+      const candidate = SPAWN_POINTS[idx];
+      if (canTankOccupy(state, candidate.x, candidate.y, null)) {
+        sp = candidate;
+        break;
+      }
+    }
+    // if none are unoccupied, just use startIdx
+    if (!sp) {
+      sp = SPAWN_POINTS[startIdx];
+    }
+    // choose weighted type
+    const rand = Math.random();
+    let type;
+    if (rand < 0.5) type = ENEMY_TYPE.BASIC;
+    else if (rand < 0.7) type = ENEMY_TYPE.FAST;
+    else if (rand < 0.9) type = ENEMY_TYPE.POWER;
+    else type = ENEMY_TYPE.ARMOR;
+    const enemy = {
+      x: sp.x,
+      y: sp.y,
+      dir: DIR.DOWN,
+      type: type,
+      hp: ENEMY_HP[type],
+      fireTimer: Math.random() * 2 + 1, // 1-3
+      turnTimer: Math.random() * 2 + 1,
+      bullet: null
+    };
+    state.enemies.push(enemy);
+    state.spawned++;
+    state.spawnCycle++;
+    return true;
+  }
+
+  function enemyAI(state, e, dt) {
+    // handle turn
+    e.turnTimer -= dt;
+    // check if blocked ahead
+    let nextX = e.x, nextY = e.y;
+    switch (e.dir) {
+      case DIR.UP: nextY = e.y - 1; break;
+      case DIR.DOWN: nextY = e.y + 1; break;
+      case DIR.LEFT: nextX = e.x - 1; break;
+      case DIR.RIGHT: nextX = e.x + 1; break;
+    }
+    const blocked = !canTankOccupy(state, nextX, nextY, e);
+    if (e.turnTimer <= 0 || blocked) {
+      // choose new direction, weighted, not current
+      const options = [];
+      for (const d of [DIR.UP, DIR.DOWN, DIR.LEFT, DIR.RIGHT]) {
+        if (d !== e.dir) {
+          const weight = (d === DIR.DOWN) ? 4 : 2;
+          for (let i = 0; i < weight; i++) {
+            options.push(d);
+          }
+        }
+      }
+      const newDir = options[Math.floor(Math.random() * options.length)];
+      e.dir = newDir;
+      e.turnTimer = Math.random() * 2 + 1; // 1-3
+    }
+    // handle fire
+    e.fireTimer -= dt;
+    if (e.fireTimer <= 0) {
+      fire(state, e);
+      e.fireTimer = Math.random() * 2 + 1; // 1-3
+    }
+  }
+
+  return { TERRAIN, DIR, ENEMY_TYPE, ENEMY_POINTS, ENEMY_HP, GRID, CELL, TANK_SIZE, INITIAL_MAP, loadMap, isBlockingTerrain, bulletTerrainEffect, applyBulletToCell, createGame, canTankOccupy, moveTank, fire, stepBullets, SPAWN_POINTS, spawnEnemy, enemyAI };
 });
