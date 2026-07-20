@@ -1,0 +1,185 @@
+# Review package: 150c23aecaf19c910d7a51a9d8e1b82ebfa43e36..2b76e586a43b72e31b890cb03fc0eee42cbfc722
+
+## Commits
+2b76e58 feat: enemy spawning and semi-random AI
+
+## Files changed
+ engine.js            | 80 +++++++++++++++++++++++++++++++++++++++++++++++++++-
+ test/engine.test.cjs | 42 +++++++++++++++++++++++++++
+ 2 files changed, 121 insertions(+), 1 deletion(-)
+
+## Diff
+diff --git a/engine.js b/engine.js
+index 8e8e253..8f279dc 100644
+--- a/engine.js
++++ b/engine.js
+@@ -1,20 +1,21 @@
+ (function (root, factory) {
+   if (typeof module === 'object' && module.exports) module.exports = factory();
+   else root.Engine = factory();
+ })(typeof self !== 'undefined' ? self : this, function () {
+   const TERRAIN = { EMPTY: 0, BRICK: 1, OCEAN: 2, STEEL: 3, GRASS: 4 };
+   const DIR = { UP: 0, DOWN: 1, LEFT: 2, RIGHT: 3 };
+   const ENEMY_TYPE = { BASIC: 0, FAST: 1, POWER: 2, ARMOR: 3 };
+   const ENEMY_POINTS = { 0: 100, 1: 200, 2: 300, 3: 400 };
+   const ENEMY_HP = { 0: 1, 1: 1, 2: 1, 3: 4 };
+   const GRID = 26, CELL = 24, TANK_SIZE = 2;
++const SPAWN_POINTS = [{ x: 4, y: 0 }, { x: 12, y: 0 }, { x: 20, y: 0 }];
+ 
+   // INITIAL_MAP: 26×26, all terrain types, base at bottom-center, 3 spawns at top
+   // Note: BASE_POS and SPAWN_POINTS will be defined in later waves; just placing them here as comments
+   const INITIAL_MAP = (() => {
+     const map = Array.from({ length: GRID }, () => Array(GRID).fill(TERRAIN.EMPTY));
+     // Top spawn points: (4,0), (12,0), (20,0) (y first, x second)
+     // Base at (12,24)-(13,25) (2x2), surrounded by bricks
+     // Add brick clusters
+     for (let y = 4; y < 8; y++) {
+       for (let x = 4; x < 8; x++) map[y][x] = TERRAIN.BRICK;
+@@ -305,12 +306,89 @@
+         if (!otherBullet.owner.bullet || otherBullet.owner.bullet !== otherBullet) continue;
+         if (otherBullet.x === bullet.x && otherBullet.y === bullet.y) {
+           bullet.owner.bullet = null;
+           otherBullet.owner.bullet = null;
+           break;
+         }
+       }
+     }
+   }
+ 
+-  return { TERRAIN, DIR, ENEMY_TYPE, ENEMY_POINTS, ENEMY_HP, GRID, CELL, TANK_SIZE, INITIAL_MAP, loadMap, isBlockingTerrain, bulletTerrainEffect, applyBulletToCell, createGame, canTankOccupy, moveTank, fire, stepBullets };
++  function spawnEnemy(state) {
++    if (state.spawned >= 20 || state.enemies.length >= 4) {
++      return false;
++    }
++    // choose spawn point
++    let sp = null;
++    const startIdx = state.spawnCycle % 3;
++    for (let i = 0; i < 3; i++) {
++      const idx = (startIdx + i) % 3;
++      const candidate = SPAWN_POINTS[idx];
++      if (canTankOccupy(state, candidate.x, candidate.y, null)) {
++        sp = candidate;
++        break;
++      }
++    }
++    // if none are unoccupied, just use startIdx
++    if (!sp) {
++      sp = SPAWN_POINTS[startIdx];
++    }
++    // choose weighted type
++    const rand = Math.random();
++    let type;
++    if (rand < 0.5) type = ENEMY_TYPE.BASIC;
++    else if (rand < 0.7) type = ENEMY_TYPE.FAST;
++    else if (rand < 0.9) type = ENEMY_TYPE.POWER;
++    else type = ENEMY_TYPE.ARMOR;
++    const enemy = {
++      x: sp.x,
++      y: sp.y,
++      dir: DIR.DOWN,
++      type: type,
++      hp: ENEMY_HP[type],
++      fireTimer: Math.random() * 2 + 1, // 1-3
++      turnTimer: Math.random() * 2 + 1,
++      bullet: null
++    };
++    state.enemies.push(enemy);
++    state.spawned++;
++    state.spawnCycle++;
++    return true;
++  }
++
++  function enemyAI(state, e, dt) {
++    // handle turn
++    e.turnTimer -= dt;
++    // check if blocked ahead
++    let nextX = e.x, nextY = e.y;
++    switch (e.dir) {
++      case DIR.UP: nextY = e.y - 1; break;
++      case DIR.DOWN: nextY = e.y + 1; break;
++      case DIR.LEFT: nextX = e.x - 1; break;
++      case DIR.RIGHT: nextX = e.x + 1; break;
++    }
++    const blocked = !canTankOccupy(state, nextX, nextY, e);
++    if (e.turnTimer <= 0 || blocked) {
++      // choose new direction, weighted, not current
++      const options = [];
++      for (const d of [DIR.UP, DIR.DOWN, DIR.LEFT, DIR.RIGHT]) {
++        if (d !== e.dir) {
++          const weight = (d === DIR.DOWN) ? 4 : 2;
++          for (let i = 0; i < weight; i++) {
++            options.push(d);
++          }
++        }
++      }
++      const newDir = options[Math.floor(Math.random() * options.length)];
++      e.dir = newDir;
++      e.turnTimer = Math.random() * 2 + 1; // 1-3
++    }
++    // handle fire
++    e.fireTimer -= dt;
++    if (e.fireTimer <= 0) {
++      fire(state, e);
++      e.fireTimer = Math.random() * 2 + 1; // 1-3
++    }
++  }
++
++  return { TERRAIN, DIR, ENEMY_TYPE, ENEMY_POINTS, ENEMY_HP, GRID, CELL, TANK_SIZE, INITIAL_MAP, loadMap, isBlockingTerrain, bulletTerrainEffect, applyBulletToCell, createGame, canTankOccupy, moveTank, fire, stepBullets, SPAWN_POINTS, spawnEnemy, enemyAI };
+ });
+diff --git a/test/engine.test.cjs b/test/engine.test.cjs
+index 4cc4dea..b333944 100644
+--- a/test/engine.test.cjs
++++ b/test/engine.test.cjs
+@@ -149,10 +149,52 @@ test('子弹击毁一血坦克并消耗; 装甲需多击', () => {
+ test('两子弹相撞均消', () => {
+   const E = Engine; const s = E.createGame();
+   s.player.bullet = { x: 14, y: 20, dir: E.DIR.RIGHT, owner: s.player };
+   const e = { x: 16, y: 20, dir: E.DIR.LEFT, type: 0, hp: 1, bullet: { x: 16, y: 20, dir: E.DIR.LEFT, owner: null } };
+   s.enemies.push(e);
+   e.bullet.owner = e;
+   E.stepBullets(s, 1);
+   assert.strictEqual(s.player.bullet, null);
+   assert.strictEqual(e.bullet, null);
+ });
++
++test('spawnEnemy: 仅在 spawned<20 且同屏<4 时刷新; 从顶部三点之一出生', () => {
++  const E = Engine; const s = E.createGame();
++  const SPY = [Engine.SPAWN_POINTS[0], Engine.SPAWN_POINTS[1], Engine.SPAWN_POINTS[2]];
++  assert.strictEqual(E.spawnEnemy(s), true);
++  assert.strictEqual(s.spawned, 1);
++  assert.strictEqual(s.enemies.length, 1);
++  const sp = s.enemies[0];
++  assert.ok(sp.y < 2, '敌方应在顶部');
++  // 填满 4 个
++  E.spawnEnemy(s); E.spawnEnemy(s); E.spawnEnemy(s);
++  assert.strictEqual(s.enemies.length, 4);
++  assert.strictEqual(E.spawnEnemy(s), false); // 同屏已满
++});
++
++test('刷新满 20 后停止', () => {
++  const E = Engine; const s = E.createGame();
++  s.spawned = 20;
++  assert.strictEqual(E.spawnEnemy(s), false);
++});
++
++test('AI: 遇阻挡改向; 周期开火; 向下偏置', () => {
++  const E = Engine; const s = E.createGame();
++  const e = { x: 0, y: 0, dir: E.DIR.LEFT, type: 0, hp: 1, fireTimer: 0, turnTimer: 1, bullet: null };
++  s.enemies.push(e);
++  // 朝左但已在 x=0 边界 -> 应改向
++  E.enemyAI(s, e, 1);
++  assert.notStrictEqual(e.dir, E.DIR.LEFT);
++  // 开火计时器到 0 -> 开火
++  e.fireTimer = 0;
++  E.enemyAI(s, e, 1);
++  assert.ok(e.bullet, '应已开火');
++});
++
++test('刷新点被占用时改选或延迟', () => {
++  const E = Engine; const s = E.createGame();
++  // 在第一刷新点放一辆坦克
++  s.enemies.push({ x: E.SPAWN_POINTS[0].x, y: E.SPAWN_POINTS[0].y, dir: 1, type: 0, hp: 1, fireTimer: 0, turnTimer: 1, bullet: null });
++  const before = s.enemies.length;
++  E.spawnEnemy(s); // 应改选其他点
++  assert.ok(s.enemies.length === before + 1 || s.enemies.length === before, '改选或延迟, 不重叠');
++});

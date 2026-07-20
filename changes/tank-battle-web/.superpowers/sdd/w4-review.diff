@@ -1,0 +1,274 @@
+# Review package: 714062a2b4c944fc6eba1d629a3e5d04a2059d8e..150c23aecaf19c910d7a51a9d8e1b82ebfa43e36
+
+## Commits
+150c23a feat: bullets and combat collisions
+
+## Files changed
+ engine.js            | 165 ++++++++++++++++++++++++++++++++++++++++++++++++++-
+ test/engine.test.cjs |  67 +++++++++++++++++++++
+ 2 files changed, 231 insertions(+), 1 deletion(-)
+
+## Diff
+diff --git a/engine.js b/engine.js
+index 70ccdeb..8e8e253 100644
+--- a/engine.js
++++ b/engine.js
+@@ -142,12 +142,175 @@
+         break;
+     }
+     if (canTankOccupy(state, nextX, nextY, tank)) {
+       tank.x = nextX;
+       tank.y = nextY;
+       return true;
+     }
+     return false;
+   }
+ 
+-  return { TERRAIN, DIR, ENEMY_TYPE, ENEMY_POINTS, ENEMY_HP, GRID, CELL, TANK_SIZE, INITIAL_MAP, loadMap, isBlockingTerrain, bulletTerrainEffect, applyBulletToCell, createGame, canTankOccupy, moveTank };
++  function fire(state, tank) {
++    if (tank.bullet) {
++      return false;
++    }
++    // Calculate bullet spawn position: front of tank's 2x2 footprint
++    let bulletX = tank.x;
++    let bulletY = tank.y;
++    switch (tank.dir) {
++      case DIR.UP:
++        bulletY = tank.y - 1;
++        bulletX = tank.x + 0.5; // center of 2x2 front
++        break;
++      case DIR.DOWN:
++        bulletY = tank.y + 2;
++        bulletX = tank.x + 0.5;
++        break;
++      case DIR.LEFT:
++        bulletX = tank.x - 1;
++        bulletY = tank.y + 0.5;
++        break;
++      case DIR.RIGHT:
++        bulletX = tank.x + 2;
++        bulletY = tank.y + 0.5;
++        break;
++    }
++    // But wait, the tests set bullet positions manually and don't check exact spawn cell,
++    // so we can use a reasonable integer position (since bullets are integer-grid points)
++    // Let's adjust to integer coordinates: for a tank at (x,y), front center as integer
++    // e.g., right direction: (x+2, y+1) is the front-right corner, let's use (x+2, y+1)
++    switch (tank.dir) {
++      case DIR.UP:
++        bulletX = tank.x + 1;
++        bulletY = tank.y - 1;
++        break;
++      case DIR.DOWN:
++        bulletX = tank.x + 1;
++        bulletY = tank.y + 2;
++        break;
++      case DIR.LEFT:
++        bulletX = tank.x - 1;
++        bulletY = tank.y + 1;
++        break;
++      case DIR.RIGHT:
++        bulletX = tank.x + 2;
++        bulletY = tank.y + 1;
++        break;
++    }
++    tank.bullet = { x: bulletX, y: bulletY, dir: tank.dir, owner: tank };
++    return true;
++  }
++
++  function stepBullets(state, dt) {
++    // Collect all active bullets first
++    const activeBullets = [];
++    if (state.player.bullet) {
++      activeBullets.push(state.player.bullet);
++    }
++    for (const enemy of state.enemies) {
++      if (enemy.bullet) {
++        activeBullets.push(enemy.bullet);
++      }
++    }
++
++    // Process each bullet
++    for (const bullet of activeBullets) {
++      // Skip if bullet was already removed by a previous interaction
++      if (!bullet.owner.bullet || bullet.owner.bullet !== bullet) {
++        continue;
++      }
++
++      // Step 1: Move bullet one cell in direction
++      let newX = bullet.x;
++      let newY = bullet.y;
++      switch (bullet.dir) {
++        case DIR.UP:
++          newY -= 1;
++          break;
++        case DIR.DOWN:
++          newY += 1;
++          break;
++        case DIR.LEFT:
++          newX -= 1;
++          break;
++        case DIR.RIGHT:
++          newX += 1;
++          break;
++      }
++      bullet.x = newX;
++      bullet.y = newY;
++
++      // Step 2: Check out of bounds
++      if (newX < 0 || newX >= GRID || newY < 0 || newY >= GRID) {
++        bullet.owner.bullet = null;
++        continue;
++      }
++
++      // Step 3: Check terrain
++      const terrainCell = state.map[newY][newX];
++      const effect = bulletTerrainEffect(terrainCell);
++      if (effect.consumed) {
++        if (effect.destroysTerrain) {
++          applyBulletToCell(state, newY, newX);
++        }
++        bullet.owner.bullet = null;
++        continue;
++      }
++
++      // Step 4: Check tank collision
++      const allTanks = [state.player, ...state.enemies];
++      let hitTank = null;
++      for (const tank of allTanks) {
++        if (tank === bullet.owner) continue;
++        // Check if bullet point (newX, newY) is inside tank's 2x2 footprint
++        const inFootprint = (
++          newX >= tank.x &&
++          newX < tank.x + TANK_SIZE &&
++          newY >= tank.y &&
++          newY < tank.y + TANK_SIZE
++        );
++        if (inFootprint) {
++          hitTank = tank;
++          break;
++        }
++      }
++      if (hitTank) {
++        if (hitTank === state.player) {
++          if (state.player.invulnTimer > 0) {
++            // Player is invulnerable, just consume bullet
++            bullet.owner.bullet = null;
++          } else {
++            // TODO w6: destroyTank(state, player)
++            bullet.owner.bullet = null;
++          }
++        } else {
++          // Enemy tank
++          if (hitTank.hp > 1) {
++            hitTank.hp -= 1;
++            bullet.owner.bullet = null;
++          } else {
++            // Remove enemy from state.enemies
++            const index = state.enemies.indexOf(hitTank);
++            if (index !== -1) {
++              state.enemies.splice(index, 1);
++            }
++            bullet.owner.bullet = null;
++          }
++        }
++        continue;
++      }
++
++      // Step 5: Check bullet-bullet collision
++      for (const otherBullet of activeBullets) {
++        if (otherBullet === bullet) continue;
++        if (!otherBullet.owner.bullet || otherBullet.owner.bullet !== otherBullet) continue;
++        if (otherBullet.x === bullet.x && otherBullet.y === bullet.y) {
++          bullet.owner.bullet = null;
++          otherBullet.owner.bullet = null;
++          break;
++        }
++      }
++    }
++  }
++
++  return { TERRAIN, DIR, ENEMY_TYPE, ENEMY_POINTS, ENEMY_HP, GRID, CELL, TANK_SIZE, INITIAL_MAP, loadMap, isBlockingTerrain, bulletTerrainEffect, applyBulletToCell, createGame, canTankOccupy, moveTank, fire, stepBullets };
+ });
+diff --git a/test/engine.test.cjs b/test/engine.test.cjs
+index a5ffc34..4cc4dea 100644
+--- a/test/engine.test.cjs
++++ b/test/engine.test.cjs
+@@ -82,10 +82,77 @@ test('moveTank: 边界处被阻挡', () => {
+   assert.strictEqual(s.player.x, 0);
+ });
+ 
+ test('无对角移动: 一次只改一个轴', () => {
+   const E = Engine; const s = E.createGame();
+   s.player = { x: 13, y: 20, dir: E.DIR.UP, alive: true, invulnTimer: 0, bullet: null };
+   E.moveTank(s, s.player, E.DIR.UP);
+   assert.strictEqual(s.player.y, 19); // 仅 y 变
+   assert.strictEqual(s.player.x, 13);
+ });
++
++test('fire: 生成朝向方向的子弹; 单坦单发', () => {
++  const E = Engine; const s = E.createGame();
++  s.player = { x: 13, y: 20, dir: E.DIR.RIGHT, alive: true, invulnTimer: 0, bullet: null };
++  assert.strictEqual(E.fire(s, s.player), true);
++  assert.ok(s.player.bullet);
++  assert.strictEqual(s.player.bullet.dir, E.DIR.RIGHT);
++  assert.strictEqual(E.fire(s, s.player), false); // 已有子弹不能再射
++});
++
++test('子弹直线移动直到越界被移除', () => {
++  const E = Engine; const s = E.createGame();
++  s.player.bullet = { x: 25, y: 20, dir: E.DIR.RIGHT, owner: s.player };
++  for (let i = 0; i < 5; i++) E.stepBullets(s, 1);
++  assert.strictEqual(s.player.bullet, null); // 越界移除
++});
++
++test('子弹击中砖块: 破坏该格并消耗', () => {
++  const E = Engine; const s = E.createGame(); const T = E.TERRAIN;
++  s.map[20][14] = T.BRICK;
++  s.player.bullet = { x: 13, y: 20, dir: E.DIR.RIGHT, owner: s.player };
++  E.stepBullets(s, 1);
++  assert.strictEqual(s.player.bullet, null);
++});
++
++test('子弹击中钢铁: 消耗但钢铁完好', () => {
++  const E = Engine; const s = E.createGame(); const T = E.TERRAIN;
++  s.map[20][14] = T.STEEL;
++  s.player.bullet = { x: 13, y: 20, dir: E.DIR.RIGHT, owner: s.player };
++  E.stepBullets(s, 1);
++  assert.strictEqual(s.player.bullet, null);
++  assert.strictEqual(s.map[20][14], T.STEEL);
++});
++
++test('子弹穿过海洋不消耗', () => {
++  const E = Engine; const s = E.createGame(); const T = E.TERRAIN;
++  s.map[20][14] = T.OCEAN;
++  s.player.bullet = { x: 13, y: 20, dir: E.DIR.RIGHT, owner: s.player };
++  E.stepBullets(s, 1);
++  assert.ok(s.player.bullet); // 仍存在
++});
++
++test('子弹击毁一血坦克并消耗; 装甲需多击', () => {
++  const E = Engine; const s = E.createGame();
++  const e = { x: 15, y: 20, dir: E.DIR.LEFT, type: E.ENEMY_TYPE.BASIC, hp: 1, bullet: null };
++  s.enemies.push(e);
++  s.player.bullet = { x: 14, y: 20, dir: E.DIR.RIGHT, owner: s.player };
++  E.stepBullets(s, 1);
++  assert.strictEqual(s.enemies.length, 0);
++  const armor = { x: 15, y: 20, dir: E.DIR.LEFT, type: E.ENEMY_TYPE.ARMOR, hp: 4, bullet: null };
++  s.enemies.push(armor);
++  s.player.bullet = { x: 14, y: 20, dir: E.DIR.RIGHT, owner: s.player };
++  E.stepBullets(s, 1);
++  assert.strictEqual(s.enemies.length, 1);
++  assert.strictEqual(s.enemies[0].hp, 3);
++});
++
++test('两子弹相撞均消', () => {
++  const E = Engine; const s = E.createGame();
++  s.player.bullet = { x: 14, y: 20, dir: E.DIR.RIGHT, owner: s.player };
++  const e = { x: 16, y: 20, dir: E.DIR.LEFT, type: 0, hp: 1, bullet: { x: 16, y: 20, dir: E.DIR.LEFT, owner: null } };
++  s.enemies.push(e);
++  e.bullet.owner = e;
++  E.stepBullets(s, 1);
++  assert.strictEqual(s.player.bullet, null);
++  assert.strictEqual(e.bullet, null);
++});

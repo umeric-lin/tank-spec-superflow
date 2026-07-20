@@ -1,0 +1,9 @@
+{
+  "status": "pass",
+  "base": "82a7c2bd0127faead3027df2e7505907fafc8495",
+  "head": "35076f39766a55afdb248350071e6137bd5ddf08",
+  "report": ".superpowers/sdd/reviews/w2-review-report.md",
+  "plan_hash": "sha256:f812bf0bbe596d77bf5025fbc06514e8377dfe940e49985ddf369b1c0455754f",
+  "plan_revision": 1,
+  "recorded_at": "2026-07-19T13:40:02.872Z"
+}

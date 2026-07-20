@@ -1,0 +1,127 @@
+{
+  "recommendation": {
+    "available_modes": [
+      "inline",
+      "batch-inline",
+      "sdd"
+    ],
+    "recommendation": {
+      "mode": "sdd",
+      "reasons": [
+        "The declared work spans multiple waves, so SDD keeps dependencies and review receipts explicit."
+      ]
+    },
+    "facts": {
+      "workflow": "full",
+      "documented_task_count": 35,
+      "planned_task_count": 35,
+      "planned_wave_count": 7,
+      "has_parallel_wave": false,
+      "inline_threshold": 3
+    }
+  },
+  "waves": [
+    {
+      "id": "w1",
+      "strategy": "serial",
+      "tasks": [
+        "1.1",
+        "1.2",
+        "1.3",
+        "1.4",
+        "1.5"
+      ],
+      "depends_on": []
+    },
+    {
+      "id": "w2",
+      "strategy": "serial",
+      "tasks": [
+        "2.1",
+        "2.2",
+        "2.3",
+        "2.4",
+        "2.5"
+      ],
+      "depends_on": [
+        "w1"
+      ]
+    },
+    {
+      "id": "w3",
+      "strategy": "serial",
+      "tasks": [
+        "3.1",
+        "3.2",
+        "3.3",
+        "3.4",
+        "3.5"
+      ],
+      "depends_on": [
+        "w2"
+      ]
+    },
+    {
+      "id": "w4",
+      "strategy": "serial",
+      "tasks": [
+        "4.1",
+        "4.2",
+        "4.3",
+        "4.4",
+        "4.5"
+      ],
+      "depends_on": [
+        "w3"
+      ]
+    },
+    {
+      "id": "w5",
+      "strategy": "serial",
+      "tasks": [
+        "5.1",
+        "5.2",
+        "5.3",
+        "5.4",
+        "5.5"
+      ],
+      "depends_on": [
+        "w4"
+      ]
+    },
+    {
+      "id": "w6",
+      "strategy": "serial",
+      "tasks": [
+        "6.1",
+        "6.2",
+        "6.3",
+        "6.4",
+        "6.5"
+      ],
+      "depends_on": [
+        "w5"
+      ]
+    },
+    {
+      "id": "w7",
+      "strategy": "serial",
+      "tasks": [
+        "7.1",
+        "7.2",
+        "7.3",
+        "7.4",
+        "7.5"
+      ],
+      "depends_on": [
+        "w6"
+      ]
+    }
+  ],
+  "artifacts_hash": "sha256:79e95f58fa357d2289bb78a63ff3395f014c3426535638a9105a70de18625c67",
+  "contract_hash": "sha256:bb3a7b117659139c0f9027009b8dce50fa3e921a6565d056c6e28f390f2da8d2",
+  "workflow": "full",
+  "execution_plan_revision_at_recommendation": null,
+  "created_at": "2026-07-19T12:28:41.166Z",
+  "hash": "sha256:781ccccdd29ef2c244728b6cf1b649d401328b66e55279fd16e9923774aa73e5"
+}

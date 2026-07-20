@@ -2,7 +2,7 @@
 # Derived data. Always rebuildable from artifacts. Lost/corrupt → fall back to content-level detection.
 
 # === Core state ===
-state: executing
+state: closing
 workflow: hotfix
 revision: 1
 
@@ -20,9 +20,9 @@ spec_merged: true
 
 # === Metadata ===
 change_name: tank-battle-web-bugfix
-last_transition: 2026-07-20T01:36:44.351Z
-last_transition_from: approved-for-build
-last_transition_to: executing
+last_transition: 2026-07-20T02:59:38.565Z
+last_transition_from: executing
+last_transition_to: closing
 
 # === Decision points ===
 dp_0_decisions: 变更名: tank-battle-web-bugfix; 意图: 修复 tank-battle-web 的5个缺陷(己方出生点应在基地左侧/坦克速度过快/向上开火砖块只消右半左半残留/无开始界面/炮筒贴建筑重合); 约束: 沿用原生HTML/CSS/JS+Canvas零依赖,仅改engine.js与index.html; 范围: 仅这5个保持聚焦,不顺带重构; 沟通: 先起草方案再审阅; 流程: 用户选定hotfix轻量(新建变更,跳过spec-writer,最小contract+DP-3+执行计划+轻量收尾)

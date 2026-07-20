@@ -1,0 +1,140 @@
+# Review package: 35076f39766a55afdb248350071e6137bd5ddf08..714062a2b4c944fc6eba1d629a3e5d04a2059d8e
+
+## Commits
+714062a feat: tank movement and AABB collision
+
+## Files changed
+ engine.js            | 54 +++++++++++++++++++++++++++++++++++++++++++++++++++-
+ test/engine.test.cjs | 44 ++++++++++++++++++++++++++++++++++++++++++
+ 2 files changed, 97 insertions(+), 1 deletion(-)
+
+## Diff
+diff --git a/engine.js b/engine.js
+index 97a0af7..70ccdeb 100644
+--- a/engine.js
++++ b/engine.js
+@@ -90,12 +90,64 @@
+       score: 0,
+       spawned: 0,
+       destroyed: 0,
+       spawnTimer: 0,
+       spawnCycle: 0,
+       status: 'playing',
+       paused: false
+     };
+   }
+ 
+-  return { TERRAIN, DIR, ENEMY_TYPE, ENEMY_POINTS, ENEMY_HP, GRID, CELL, TANK_SIZE, INITIAL_MAP, loadMap, isBlockingTerrain, bulletTerrainEffect, applyBulletToCell, createGame };
++  function canTankOccupy(state, x, y, ignoreTank) {
++    // Check if 2x2 footprint is out of bounds
++    if (x < 0 || y < 0 || x + TANK_SIZE > GRID || y + TANK_SIZE > GRID) {
++      return false;
++    }
++    // Check blocking terrain in any of the 2x2 cells
++    for (let dy = 0; dy < TANK_SIZE; dy++) {
++      for (let dx = 0; dx < TANK_SIZE; dx++) {
++        if (isBlockingTerrain(state.map[y + dy][x + dx])) {
++          return false;
++        }
++      }
++    }
++    // Check overlap with other tanks
++    const tanksToCheck = [state.player, ...state.enemies].filter(t => t && t !== ignoreTank);
++    for (const tank of tanksToCheck) {
++      // AABB overlap check: [x, x+1] intersects [tank.x, tank.x+1] AND [y, y+1] intersects [tank.y, tank.y+1]
++      const xOverlap = !(x + 1 < tank.x || x > tank.x + 1);
++      const yOverlap = !(y + 1 < tank.y || y > tank.y + 1);
++      if (xOverlap && yOverlap) {
++        return false;
++      }
++    }
++    return true;
++  }
++
++  function moveTank(state, tank, dir) {
++    tank.dir = dir;
++    let nextX = tank.x;
++    let nextY = tank.y;
++    switch (dir) {
++      case DIR.UP:
++        nextY = tank.y - 1;
++        break;
++      case DIR.DOWN:
++        nextY = tank.y + 1;
++        break;
++      case DIR.LEFT:
++        nextX = tank.x - 1;
++        break;
++      case DIR.RIGHT:
++        nextX = tank.x + 1;
++        break;
++    }
++    if (canTankOccupy(state, nextX, nextY, tank)) {
++      tank.x = nextX;
++      tank.y = nextY;
++      return true;
++    }
++    return false;
++  }
++
++  return { TERRAIN, DIR, ENEMY_TYPE, ENEMY_POINTS, ENEMY_HP, GRID, CELL, TANK_SIZE, INITIAL_MAP, loadMap, isBlockingTerrain, bulletTerrainEffect, applyBulletToCell, createGame, canTankOccupy, moveTank };
+ });
+diff --git a/test/engine.test.cjs b/test/engine.test.cjs
+index 361e410..a5ffc34 100644
+--- a/test/engine.test.cjs
++++ b/test/engine.test.cjs
+@@ -38,10 +38,54 @@ test('bulletTerrainEffect: 砖块消耗并破坏, 钢铁消耗不破坏, 海洋/
+ });
+ 
+ test('子弹击中砖块仅破坏该格, 邻格完好', () => {
+   const s = Engine.createGame();
+   const T = Engine.TERRAIN;
+   s.map[5][5] = T.BRICK; s.map[5][6] = T.BRICK;
+   Engine.applyBulletToCell(s, 5, 5);
+   assert.strictEqual(s.map[5][5], T.EMPTY);
+   assert.strictEqual(s.map[5][6], T.BRICK);
+ });
++
++test('canTankOccupy: 越界/阻挡地形/他坦均不可占据', () => {
++  const E = Engine; const s = E.createGame(); const T = E.TERRAIN;
++  // 越界
++  assert.strictEqual(E.canTankOccupy(s, -1, 0, null), false);
++  assert.strictEqual(E.canTankOccupy(s, 25, 25, null), false); // 2x2 越界
++  // 阻挡地形
++  s.map[10][10] = T.STEEL;
++  assert.strictEqual(E.canTankOccupy(s, 9, 9, null), false);
++  // 空地可占据: first clear some empty space (since initial map has bricks at 13,13-14 area)
++  for (let dy = 0; dy < E.TANK_SIZE; dy++) {
++    for (let dx = 0; dx < E.TANK_SIZE; dx++) {
++      s.map[13 + dy][13 + dx] = T.EMPTY;
++    }
++  }
++  assert.strictEqual(E.canTankOccupy(s, 13, 13, null), true);
++  // 他坦阻挡
++  s.enemies.push({ x: 0, y: 0, dir: E.DIR.DOWN, type: 0, hp: 1 });
++  assert.strictEqual(E.canTankOccupy(s, 0, 0, null), false);
++});
++
++test('moveTank: 沿方向移动并改朝向; 被阻挡则不动', () => {
++  const E = Engine; const s = E.createGame();
++  s.player = { x: 13, y: 20, dir: E.DIR.UP, alive: true, invulnTimer: 0, bullet: null };
++  const moved = E.moveTank(s, s.player, E.DIR.LEFT);
++  assert.strictEqual(s.player.dir, E.DIR.LEFT);
++  assert.strictEqual(moved, true);
++  assert.strictEqual(s.player.x, 12);
++});
++
++test('moveTank: 边界处被阻挡', () => {
++  const E = Engine; const s = E.createGame();
++  s.player = { x: 0, y: 20, dir: E.DIR.RIGHT, alive: true, invulnTimer: 0, bullet: null };
++  assert.strictEqual(E.moveTank(s, s.player, E.DIR.LEFT), false);
++  assert.strictEqual(s.player.x, 0);
++});
++
++test('无对角移动: 一次只改一个轴', () => {
++  const E = Engine; const s = E.createGame();
++  s.player = { x: 13, y: 20, dir: E.DIR.UP, alive: true, invulnTimer: 0, bullet: null };
++  E.moveTank(s, s.player, E.DIR.UP);
++  assert.strictEqual(s.player.y, 19); // 仅 y 变
++  assert.strictEqual(s.player.x, 13);
++});

@@ -38,7 +38,7 @@ engine.js 导出（UMD，挂载到 `module.exports` 或 `window.Engine`）：
 
 ## 1. Batch 1: 项目脚手架与模块加载
 
-- [ ] **1.1 编写失败的测试**
+- [x] **1.1 编写失败的测试**
 
 ```js
 // test/engine.test.cjs
@@ -56,12 +56,12 @@ test('Engine 模块可加载并导出常量', () => {
 
 **Files**: `Create: test/engine.test.cjs`
 
-- [ ] **1.2 运行测试并确认失败**
+- [x] **1.2 运行测试并确认失败**
 
 Run: `node --test test/`
 Expected: FAIL - "Cannot find module '../engine.js'"
 
-- [ ] **1.3 实现最小化代码**
+- [x] **1.3 实现最小化代码**
 
 ```js
 // engine.js
@@ -82,12 +82,12 @@ Expected: FAIL - "Cannot find module '../engine.js'"
 **Files**: `Create: engine.js`
 **Interfaces**: Produces `Engine` 模块 - 被 Batch 2-7 消费
 
-- [ ] **1.4 运行测试并确认通过**
+- [x] **1.4 运行测试并确认通过**
 
 Run: `node --test test/`
 Expected: PASS
 
-- [ ] **1.5 初始化 git 并提交**
+- [x] **1.5 初始化 git 并提交**
 
 ```bash
 git init
@@ -100,7 +100,7 @@ git commit -m "feat: scaffold engine.js module and test runner"
 
 ## 2. Batch 2: 地形与地图
 
-- [ ] **2.1 编写失败的测试**
+- [x] **2.1 编写失败的测试**
 
 ```js
 test('loadMap 返回 26x26 网格且含五种地形', () => {
@@ -143,24 +143,24 @@ test('子弹击中砖块仅破坏该格, 邻格完好', () => {
 
 **Files**: `Modify: test/engine.test.cjs`
 
-- [ ] **2.2 运行测试并确认失败**
+- [x] **2.2 运行测试并确认失败**
 
 Run: `node --test test/`
 Expected: FAIL - "Engine.loadMap is not a function"
 
-- [ ] **2.3 实现最小化代码**
+- [x] **2.3 实现最小化代码**
 
 在 engine.js factory 内增加：`INITIAL_MAP`（26×26 手设计布局，含五地形、底部大本营+砖墙、3 顶部刷新点、玩家出生点）、`loadMap()`（深拷贝）、`isBlockingTerrain(cell)`、`bulletTerrainEffect(cell)`、`applyBulletToCell(state, cy, cx)`（按 effect 改 map）、`createGame()`（初始化 state，map=loadMap()，lives=3，score=0，spawned=0，destroyed=0，status='playing'）。
 
 **Files**: `Modify: engine.js`
 **Interfaces**: Produces `loadMap/isBlockingTerrain/bulletTerrainEffect/applyBulletToCell/createGame` - 被 Batch 3-6 消费
 
-- [ ] **2.4 运行测试并确认通过**
+- [x] **2.4 运行测试并确认通过**
 
 Run: `node --test test/`
 Expected: PASS
 
-- [ ] **2.5 提交**
+- [x] **2.5 提交**
 
 ```bash
 git add engine.js test/engine.test.cjs
@@ -171,7 +171,7 @@ git commit -m "feat: terrain grid, map, and terrain rules"
 
 ## 3. Batch 3: 坦克移动与碰撞
 
-- [ ] **3.1 编写失败的测试**
+- [x] **3.1 编写失败的测试**
 
 ```js
 test('canTankOccupy: 越界/阻挡地形/他坦均不可占据', () => {
@@ -216,24 +216,24 @@ test('无对角移动: 一次只改一个轴', () => {
 
 **Files**: `Modify: test/engine.test.cjs`
 
-- [ ] **3.2 运行测试并确认失败**
+- [x] **3.2 运行测试并确认失败**
 
 Run: `node --test test/`
 Expected: FAIL - "Engine.canTankOccupy is not a function"
 
-- [ ] **3.3 实现最小化代码**
+- [x] **3.3 实现最小化代码**
 
 实现 `canTankOccupy(state, x, y, ignoreTank)`（检查 2×2 占位 [x..x+1, y..y+1] 是否越界或含 isBlockingTerrain 或与其他坦克重叠，ignoreTank 可排除自身）、`moveTank(state, tank, dir)`（设 dir；计算下一格 (x±1/y±1)；canTankOccupy 通过则更新位置，否则不动；返回是否移动）。
 
 **Files**: `Modify: engine.js`
 **Interfaces**: Produces `canTankOccupy/moveTank` - 被 Batch 4,5 消费
 
-- [ ] **3.4 运行测试并确认通过**
+- [x] **3.4 运行测试并确认通过**
 
 Run: `node --test test/`
 Expected: PASS
 
-- [ ] **3.5 提交**
+- [x] **3.5 提交**
 
 ```bash
 git add engine.js test/engine.test.cjs
@@ -244,7 +244,7 @@ git commit -m "feat: tank movement and AABB collision"
 
 ## 4. Batch 4: 子弹与战斗
 
-- [ ] **4.1 编写失败的测试**
+- [x] **4.1 编写失败的测试**
 
 ```js
 test('fire: 生成朝向方向的子弹; 单坦单发', () => {
@@ -316,24 +316,24 @@ test('两子弹相撞均消', () => {
 
 **Files**: `Modify: test/engine.test.cjs`
 
-- [ ] **4.2 运行测试并确认失败**
+- [x] **4.2 运行测试并确认失败**
 
 Run: `node --test test/`
 Expected: FAIL - "Engine.fire is not a function"
 
-- [ ] **4.3 实现最小化代码**
+- [x] **4.3 实现最小化代码**
 
 实现 `fire(state, tank)`（tank.bullet 为空时按朝向生成子弹，返回 bool）、`stepBullets(state, dt)`（每子弹按 dir/speed 前进；越界移除；进格调用 bulletTerrainEffect 处理砖/钢/海洋草地；与坦克 AABB 判定击毁（玩家无敌期不毁；装甲 hp--）；子弹-子弹 AABB 对消）。子弹位置用子格整数步进（每步 1 格）避免穿墙。
 
 **Files**: `Modify: engine.js`
 **Interfaces**: Produces `fire/stepBullets` - 被 Batch 5,6 消费
 
-- [ ] **4.4 运行测试并确认通过**
+- [x] **4.4 运行测试并确认通过**
 
 Run: `node --test test/`
 Expected: PASS
 
-- [ ] **4.5 提交**
+- [x] **4.5 提交**
 
 ```bash
 git add engine.js test/engine.test.cjs
@@ -344,7 +344,7 @@ git commit -m "feat: bullets and combat collisions"
 
 ## 5. Batch 5: 敌方刷新与 AI
 
-- [ ] **5.1 编写失败的测试**
+- [x] **5.1 编写失败的测试**
 
 ```js
 test('spawnEnemy: 仅在 spawned<20 且同屏<4 时刷新; 从顶部三点之一出生', () => {
@@ -392,24 +392,24 @@ test('刷新点被占用时改选或延迟', () => {
 
 **Files**: `Modify: test/engine.test.cjs`
 
-- [ ] **5.2 运行测试并确认失败**
+- [x] **5.2 运行测试并确认失败**
 
 Run: `node --test test/`
 Expected: FAIL - "Engine.SPAWN_POINTS is undefined"
 
-- [ ] **5.3 实现最小化代码**
+- [x] **5.3 实现最小化代码**
 
 实现 `SPAWN_POINTS`（3 个顶部坐标常量）、`spawnEnemy(state)`（spawned<20 且 enemies.length<4 时，按 spawnCycle 选点，被占则尝试下一空点，都占则返回 false 不刷；类型加权随机；spawned++；返回 bool）、`enemyAI(state, e, dt)`（turnTimer 倒计时或遇障 -> 加权随机选新方向，DOWN 权重更高；fireTimer 倒计时到 0 -> fire；移动由 step 统一调用 moveTank）。
 
 **Files**: `Modify: engine.js`
 **Interfaces**: Produces `SPAWN_POINTS/spawnEnemy/enemyAI` - 被 Batch 6 消费
 
-- [ ] **5.4 运行测试并确认通过**
+- [x] **5.4 运行测试并确认通过**
 
 Run: `node --test test/`
 Expected: PASS
 
-- [ ] **5.5 提交**
+- [x] **5.5 提交**
 
 ```bash
 git add engine.js test/engine.test.cjs
@@ -420,7 +420,7 @@ git commit -m "feat: enemy spawning and semi-random AI"
 
 ## 6. Batch 6: 游戏流程（命/胜负/计分/暂停/重启）
 
-- [ ] **6.1 编写失败的测试**
+- [x] **6.1 编写失败的测试**
 
 ```js
 test('玩家被击毁消耗 1 命; 仍有命则复活+无敌', () => {
@@ -489,24 +489,24 @@ test('togglePause 冻结/恢复', () => {
 
 **Files**: `Modify: test/engine.test.cjs`
 
-- [ ] **6.2 运行测试并确认失败**
+- [x] **6.2 运行测试并确认失败**
 
 Run: `node --test test/`
 Expected: FAIL - "Engine.destroyTank is not a function"
 
-- [ ] **6.3 实现最小化代码**
+- [x] **6.3 实现最小化代码**
 
 实现 `BASE_POS`（大本营坐标常量）、`destroyTank(state, tank)`（玩家：lives--，>0 则复活到出生点+invulnTimer=无敌时长，==0 则 status='lost'；敌方：从 enemies 移除，destroyed++，score+=ENEMY_POINTS[type]，destroyed==20 则 status='won'）、`hitBase(state)`（status='lost'，在 stepBullets 检测子弹击中 BASE_POS 时调用）、`resetGame(state)`（map=loadMap()，lives=3，score=0，spawned=0，destroyed=0，enemies=[]，bullets 清空，status='playing'，paused=false，重置 player）、`togglePause(state)`、`step(state, dt, input)`（paused 或 status!='playing' 时直接返回；否则处理输入、moveTank、enemyAI+moveTank、spawnEnemy(spawnTimer)、stepBullets、无敌计时器递减）、`handleInput(state, input)`（move/fire/pause/restart）。
 
 **Files**: `Modify: engine.js`
 **Interfaces**: Produces `step/destroyTank/hitBase/resetGame/togglePause/handleInput/BASE_POS` - 被 Batch 7 消费
 
-- [ ] **6.4 运行测试并确认通过**
+- [x] **6.4 运行测试并确认通过**
 
 Run: `node --test test/`
 Expected: PASS
 
-- [ ] **6.5 提交**
+- [x] **6.5 提交**
 
 ```bash
 git add engine.js test/engine.test.cjs
@@ -517,7 +517,7 @@ git commit -m "feat: game flow, lives, win/lose, scoring, pause, reset"
 
 ## 7. Batch 7: 渲染与输入（index.html）
 
-- [ ] **7.1 编写输入映射的失败测试**
+- [x] **7.1 编写输入映射的失败测试**
 
 ```js
 test('handleInput: move 设置玩家朝向并尝试移动; fire 开火; pause 切换; restart 重置', () => {
@@ -537,12 +537,12 @@ test('handleInput: move 设置玩家朝向并尝试移动; fire 开火; pause �
 
 **Files**: `Modify: test/engine.test.cjs`
 
-- [ ] **7.2 运行测试并确认失败**
+- [x] **7.2 运行测试并确认失败**
 
 Run: `node --test test/`
 Expected: FAIL - "Engine.handleInput is not a function"（如 Batch 6 已实现则 PASS，跳至 7.3）
 
-- [ ] **7.3 实现 index.html：Canvas 三层渲染 + 键盘输入 + 游戏循环**
+- [x] **7.3 实现 index.html：Canvas 三层渲染 + 键盘输入 + 游戏循环**
 
 ```html
 <!-- index.html 关键结构 -->
@@ -568,7 +568,7 @@ Expected: FAIL - "Engine.handleInput is not a function"（如 Batch 6 已实现�
 **Files**: `Create: index.html`
 **Interfaces**: 消费 engine.js 全部 API
 
-- [ ] **7.4 运行测试并人工核验渲染/输入**
+- [x] **7.4 运行测试并人工核验渲染/输入**
 
 Run: `node --test test/`（逻辑测试 PASS）+ 浏览器打开 `index.html` 人工核验：
 - 五地形外观可区分；草地遮盖坦克；炮管指示朝向
@@ -577,7 +577,7 @@ Run: `node --test test/`（逻辑测试 PASS）+ 浏览器打开 `index.html` �
 - 胜利（消灭20）/失败（3命耗尽或大本营被击中）触发结算界面
 Expected: 逻辑测试 PASS；人工核验全部通过
 
-- [ ] **7.5 提交**
+- [x] **7.5 提交**
 
 ```bash
 git add index.html engine.js test/engine.test.cjs

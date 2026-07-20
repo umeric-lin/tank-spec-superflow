@@ -1,0 +1,366 @@
+# Review package: 2b76e586a43b72e31b890cb03fc0eee42cbfc722..0ace68bc0e25326f69bb69c78b9143a06caa2225
+
+## Commits
+0ace68b feat: game flow, lives, win/lose, scoring, pause, reset
+
+## Files changed
+ engine.js            | 143 ++++++++++++++++++++++++++++++++++++++++++++++++---
+ test/engine.test.cjs |  63 +++++++++++++++++++++++
+ 2 files changed, 199 insertions(+), 7 deletions(-)
+
+## Diff
+diff --git a/engine.js b/engine.js
+index 8f279dc..b1d0b26 100644
+--- a/engine.js
++++ b/engine.js
+@@ -2,20 +2,23 @@
+   if (typeof module === 'object' && module.exports) module.exports = factory();
+   else root.Engine = factory();
+ })(typeof self !== 'undefined' ? self : this, function () {
+   const TERRAIN = { EMPTY: 0, BRICK: 1, OCEAN: 2, STEEL: 3, GRASS: 4 };
+   const DIR = { UP: 0, DOWN: 1, LEFT: 2, RIGHT: 3 };
+   const ENEMY_TYPE = { BASIC: 0, FAST: 1, POWER: 2, ARMOR: 3 };
+   const ENEMY_POINTS = { 0: 100, 1: 200, 2: 300, 3: 400 };
+   const ENEMY_HP = { 0: 1, 1: 1, 2: 1, 3: 4 };
+   const GRID = 26, CELL = 24, TANK_SIZE = 2;
+ const SPAWN_POINTS = [{ x: 4, y: 0 }, { x: 12, y: 0 }, { x: 20, y: 0 }];
++const BASE_POS = { x: 12, y: 24 }; // Base area top-left corner (covers 12-13 x, 24-25 y)
++const INVULN_DURATION = 250; // ~2.5 seconds (units match dt usage)
++const SPAWN_INTERVAL = 30; // ~3 seconds
+ 
+   // INITIAL_MAP: 26×26, all terrain types, base at bottom-center, 3 spawns at top
+   // Note: BASE_POS and SPAWN_POINTS will be defined in later waves; just placing them here as comments
+   const INITIAL_MAP = (() => {
+     const map = Array.from({ length: GRID }, () => Array(GRID).fill(TERRAIN.EMPTY));
+     // Top spawn points: (4,0), (12,0), (20,0) (y first, x second)
+     // Base at (12,24)-(13,25) (2x2), surrounded by bricks
+     // Add brick clusters
+     for (let y = 4; y < 8; y++) {
+       for (let x = 4; x < 8; x++) map[y][x] = TERRAIN.BRICK;
+@@ -206,27 +209,40 @@ const SPAWN_POINTS = [{ x: 4, y: 0 }, { x: 12, y: 0 }, { x: 20, y: 0 }];
+     const activeBullets = [];
+     if (state.player.bullet) {
+       activeBullets.push(state.player.bullet);
+     }
+     for (const enemy of state.enemies) {
+       if (enemy.bullet) {
+         activeBullets.push(enemy.bullet);
+       }
+     }
+ 
++    // Helper: check if position hits base
++    const hitsBase = (x, y) => {
++      return (x >= BASE_POS.x && x < BASE_POS.x + 2 &&
++              y >= BASE_POS.y && y < BASE_POS.y + 2);
++    };
++
+     // Process each bullet
+     for (const bullet of activeBullets) {
+       // Skip if bullet was already removed by a previous interaction
+       if (!bullet.owner.bullet || bullet.owner.bullet !== bullet) {
+         continue;
+       }
+ 
++      // Check 0: Check base hit at current position (before moving)
++      if (hitsBase(bullet.x, bullet.y)) {
++        hitBase(state);
++        bullet.owner.bullet = null;
++        continue;
++      }
++
+       // Step 1: Move bullet one cell in direction
+       let newX = bullet.x;
+       let newY = bullet.y;
+       switch (bullet.dir) {
+         case DIR.UP:
+           newY -= 1;
+           break;
+         case DIR.DOWN:
+           newY += 1;
+           break;
+@@ -239,20 +255,27 @@ const SPAWN_POINTS = [{ x: 4, y: 0 }, { x: 12, y: 0 }, { x: 20, y: 0 }];
+       }
+       bullet.x = newX;
+       bullet.y = newY;
+ 
+       // Step 2: Check out of bounds
+       if (newX < 0 || newX >= GRID || newY < 0 || newY >= GRID) {
+         bullet.owner.bullet = null;
+         continue;
+       }
+ 
++      // Check 2a: Check base hit at new position
++      if (hitsBase(newX, newY)) {
++        hitBase(state);
++        bullet.owner.bullet = null;
++        continue;
++      }
++
+       // Step 3: Check terrain
+       const terrainCell = state.map[newY][newX];
+       const effect = bulletTerrainEffect(terrainCell);
+       if (effect.consumed) {
+         if (effect.destroysTerrain) {
+           applyBulletToCell(state, newY, newX);
+         }
+         bullet.owner.bullet = null;
+         continue;
+       }
+@@ -273,53 +296,159 @@ const SPAWN_POINTS = [{ x: 4, y: 0 }, { x: 12, y: 0 }, { x: 20, y: 0 }];
+           hitTank = tank;
+           break;
+         }
+       }
+       if (hitTank) {
+         if (hitTank === state.player) {
+           if (state.player.invulnTimer > 0) {
+             // Player is invulnerable, just consume bullet
+             bullet.owner.bullet = null;
+           } else {
+-            // TODO w6: destroyTank(state, player)
++            destroyTank(state, state.player);
+             bullet.owner.bullet = null;
+           }
+         } else {
+           // Enemy tank
+           if (hitTank.hp > 1) {
+             hitTank.hp -= 1;
+             bullet.owner.bullet = null;
+           } else {
+-            // Remove enemy from state.enemies
+-            const index = state.enemies.indexOf(hitTank);
+-            if (index !== -1) {
+-              state.enemies.splice(index, 1);
+-            }
++            destroyTank(state, hitTank);
+             bullet.owner.bullet = null;
+           }
+         }
+         continue;
+       }
+ 
+       // Step 5: Check bullet-bullet collision
+       for (const otherBullet of activeBullets) {
+         if (otherBullet === bullet) continue;
+         if (!otherBullet.owner.bullet || otherBullet.owner.bullet !== otherBullet) continue;
+         if (otherBullet.x === bullet.x && otherBullet.y === bullet.y) {
+           bullet.owner.bullet = null;
+           otherBullet.owner.bullet = null;
+           break;
+         }
+       }
+     }
+   }
+ 
++  function destroyTank(state, tank) {
++    if (tank === state.player) {
++      state.lives -= 1;
++      if (state.lives > 0) {
++        // Respawn player at spawn point
++        state.player.x = 11;
++        state.player.y = 22;
++        state.player.alive = true;
++        state.player.invulnTimer = INVULN_DURATION;
++        state.player.bullet = null;
++      } else {
++        state.status = 'lost';
++        state.player.alive = false;
++      }
++    } else {
++      // Enemy tank
++      const index = state.enemies.indexOf(tank);
++      if (index !== -1) {
++        state.enemies.splice(index, 1);
++      }
++      state.destroyed += 1;
++      state.score += ENEMY_POINTS[tank.type];
++      if (state.destroyed === 20) {
++        state.status = 'won';
++      }
++    }
++  }
++
++  function hitBase(state) {
++    state.status = 'lost';
++  }
++
++  function resetGame(state) {
++    state.map = loadMap();
++    state.lives = 3;
++    state.score = 0;
++    state.spawned = 0;
++    state.destroyed = 0;
++    state.enemies = [];
++    state.player.bullet = null;
++    // Clear all enemy bullets too
++    for (const enemy of state.enemies) {
++      enemy.bullet = null;
++    }
++    state.status = 'playing';
++    state.paused = false;
++    // Reset player
++    state.player.x = 11;
++    state.player.y = 22;
++    state.player.dir = DIR.UP;
++    state.player.alive = true;
++    state.player.invulnTimer = 0;
++    state.player.bullet = null;
++    state.spawnTimer = 0;
++    state.spawnCycle = 0;
++  }
++
++  function togglePause(state) {
++    state.paused = !state.paused;
++  }
++
++  function step(state, dt, input) {
++    if (state.paused || state.status !== 'playing') {
++      return;
++    }
++
++    // Handle input
++    if (input) {
++      handleInput(state, input);
++    }
++
++    // Enemy AI and movement
++    for (const enemy of state.enemies) {
++      enemyAI(state, enemy, dt);
++      moveTank(state, enemy, enemy.dir);
++    }
++
++    // Spawn enemies
++    state.spawnTimer -= dt;
++    if (state.spawnTimer <= 0) {
++      spawnEnemy(state);
++      state.spawnTimer = SPAWN_INTERVAL;
++    }
++
++    // Step bullets
++    stepBullets(state, dt);
++
++    // Decrement invulnerability timer
++    if (state.player.invulnTimer > 0) {
++      state.player.invulnTimer = Math.max(0, state.player.invulnTimer - dt);
++    }
++  }
++
++  function handleInput(state, input) {
++    switch (input.type) {
++      case 'move':
++        moveTank(state, state.player, input.dir);
++        break;
++      case 'fire':
++        fire(state, state.player);
++        break;
++      case 'pause':
++        togglePause(state);
++        break;
++      case 'restart':
++        resetGame(state);
++        break;
++    }
++  }
++
+   function spawnEnemy(state) {
+     if (state.spawned >= 20 || state.enemies.length >= 4) {
+       return false;
+     }
+     // choose spawn point
+     let sp = null;
+     const startIdx = state.spawnCycle % 3;
+     for (let i = 0; i < 3; i++) {
+       const idx = (startIdx + i) % 3;
+       const candidate = SPAWN_POINTS[idx];
+@@ -383,12 +512,12 @@ const SPAWN_POINTS = [{ x: 4, y: 0 }, { x: 12, y: 0 }, { x: 20, y: 0 }];
+       e.turnTimer = Math.random() * 2 + 1; // 1-3
+     }
+     // handle fire
+     e.fireTimer -= dt;
+     if (e.fireTimer <= 0) {
+       fire(state, e);
+       e.fireTimer = Math.random() * 2 + 1; // 1-3
+     }
+   }
+ 
+-  return { TERRAIN, DIR, ENEMY_TYPE, ENEMY_POINTS, ENEMY_HP, GRID, CELL, TANK_SIZE, INITIAL_MAP, loadMap, isBlockingTerrain, bulletTerrainEffect, applyBulletToCell, createGame, canTankOccupy, moveTank, fire, stepBullets, SPAWN_POINTS, spawnEnemy, enemyAI };
++  return { TERRAIN, DIR, ENEMY_TYPE, ENEMY_POINTS, ENEMY_HP, GRID, CELL, TANK_SIZE, INITIAL_MAP, loadMap, isBlockingTerrain, bulletTerrainEffect, applyBulletToCell, createGame, canTankOccupy, moveTank, fire, stepBullets, SPAWN_POINTS, spawnEnemy, enemyAI, BASE_POS, destroyTank, hitBase, resetGame, togglePause, step, handleInput };
+ });
+diff --git a/test/engine.test.cjs b/test/engine.test.cjs
+index b333944..de9b613 100644
+--- a/test/engine.test.cjs
++++ b/test/engine.test.cjs
+@@ -191,10 +191,73 @@ test('AI: 遇阻挡改向; 周期开火; 向下偏置', () => {
+ });
+ 
+ test('刷新点被占用时改选或延迟', () => {
+   const E = Engine; const s = E.createGame();
+   // 在第一刷新点放一辆坦克
+   s.enemies.push({ x: E.SPAWN_POINTS[0].x, y: E.SPAWN_POINTS[0].y, dir: 1, type: 0, hp: 1, fireTimer: 0, turnTimer: 1, bullet: null });
+   const before = s.enemies.length;
+   E.spawnEnemy(s); // 应改选其他点
+   assert.ok(s.enemies.length === before + 1 || s.enemies.length === before, '改选或延迟, 不重叠');
+ });
++
++test('玩家被击毁消耗 1 命; 仍有命则复活+无敌', () => {
++  const E = Engine; const s = E.createGame();
++  s.lives = 3;
++  E.destroyTank(s, s.player);
++  assert.strictEqual(s.lives, 2);
++  assert.ok(s.player.alive);
++  assert.ok(s.player.invulnTimer > 0);
++});
++
++test('第三命耗尽即失败', () => {
++  const E = Engine; const s = E.createGame();
++  s.lives = 1;
++  E.destroyTank(s, s.player);
++  assert.strictEqual(s.status, 'lost');
++});
++
++test('消灭第 20 个敌方获胜', () => {
++  const E = Engine; const s = E.createGame();
++  s.destroyed = 19;
++  const e = { x: 15, y: 20, dir: 1, type: E.ENEMY_TYPE.BASIC, hp: 1, bullet: null };
++  s.enemies.push(e);
++  s.player.bullet = { x: 14, y: 20, dir: E.DIR.RIGHT, owner: s.player };
++  E.stepBullets(s, 1); // 击毁第20个
++  assert.strictEqual(s.destroyed, 20);
++  assert.strictEqual(s.status, 'won');
++});
++
++test('击毁敌方加分: basic=100', () => {
++  const E = Engine; const s = E.createGame();
++  const e = { x: 15, y: 20, dir: 1, type: E.ENEMY_TYPE.BASIC, hp: 1, bullet: null };
++  s.enemies.push(e);
++  s.player.bullet = { x: 14, y: 20, dir: E.DIR.RIGHT, owner: s.player };
++  E.stepBullets(s, 1);
++  assert.strictEqual(s.score, 100);
++  assert.strictEqual(s.destroyed, 1);
++});
++
++test('大本营被任意子弹击中即失败', () => {
++  const E = Engine; const s = E.createGame();
++  s.player.bullet = { x: E.BASE_POS.x, y: E.BASE_POS.y, dir: E.DIR.RIGHT, owner: s.player };
++  E.stepBullets(s, 1);
++  assert.strictEqual(s.status, 'lost');
++});
++
++test('resetGame 恢复初始: 3命/0敌/0分/地图复原', () => {
++  const E = Engine; const s = E.createGame();
++  s.lives = 1; s.score = 500; s.destroyed = 5; s.spawned = 5; s.status = 'lost';
++  E.resetGame(s);
++  assert.strictEqual(s.lives, 3);
++  assert.strictEqual(s.score, 0);
++  assert.strictEqual(s.destroyed, 0);
++  assert.strictEqual(s.spawned, 0);
++  assert.strictEqual(s.status, 'playing');
++});
++
++test('togglePause 冻结/恢复', () => {
++  const E = Engine; const s = E.createGame();
++  E.togglePause(s);
++  assert.strictEqual(s.paused, true);
++  E.togglePause(s);
++  assert.strictEqual(s.paused, false);
++});
