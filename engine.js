@@ -12,6 +12,8 @@ const SPAWN_POINTS = [{ x: 4, y: 0 }, { x: 12, y: 0 }, { x: 20, y: 0 }];
 const BASE_POS = { x: 12, y: 24 }; // Base area top-left corner (covers 12-13 x, 24-25 y)
 const INVULN_DURATION = 25; // ~2.5 seconds (units match dt usage)
 const SPAWN_INTERVAL = 30; // ~3 seconds
+const PLAYER_SPAWN = { x: 8, y: 24 }; // Player spawn: left of base (base at 12,24); classic P1 bottom-left
+const MOVE_INTERVAL = 2; // Tanks move every N steps (~5 cells/sec at 10Hz); bullets/AI timers unaffected
 
   // INITIAL_MAP: 26×26, all terrain types, base at bottom-center, 3 spawns at top
   // Note: BASE_POS and SPAWN_POINTS will be defined in later waves; just placing them here as comments
@@ -86,8 +88,8 @@ const SPAWN_INTERVAL = 30; // ~3 seconds
   function createGame() {
     return {
       map: loadMap(),
-      // Player at spawn (11,22)-(12,23) (2x2)
-      player: { x: 11, y: 22, dir: DIR.UP, alive: true, invulnTimer: 0, bullet: null },
+      // Player at spawn left of base: (8,24)-(9,25) (2x2)
+      player: { x: PLAYER_SPAWN.x, y: PLAYER_SPAWN.y, dir: DIR.UP, alive: true, invulnTimer: 0, bullet: null },
       enemies: [],
       bullets: [],
       lives: 3,
@@ -96,7 +98,8 @@ const SPAWN_INTERVAL = 30; // ~3 seconds
       destroyed: 0,
       spawnTimer: 0,
       spawnCycle: 0,
-      status: 'playing',
+      tick: 0,
+      status: 'start',
       paused: false
     };
   }
@@ -269,13 +272,33 @@ const SPAWN_INTERVAL = 30; // ~3 seconds
         continue;
       }
 
-      // Step 3: Check terrain
-      const terrainCell = state.map[newY][newX];
-      const effect = bulletTerrainEffect(terrainCell);
-      if (effect.consumed) {
-        if (effect.destroysTerrain) {
-          applyBulletToCell(state, newY, newX);
+      // Step 3: Check terrain. A bullet is a 1-cell point spawned on one
+      // column/row of the tank's 2-wide front, so it must strike BOTH front
+      // cells: its own cell plus the adjacent cell toward the tank center.
+      // Otherwise a vertical shot only ever hits one column of a brick wall
+      // (the "right half" bug). Destroy the first brick found; consume on any
+      // blocking terrain (brick/steel), pass through ocean/grass.
+      const frontCells = (bullet.dir === DIR.UP || bullet.dir === DIR.DOWN)
+        ? [[newY, newX], [newY, newX - 1]]
+        : [[newY, newX], [newY - 1, newX]];
+      let brickCell = null;
+      let blocked = false;
+      for (const [cy, cx] of frontCells) {
+        if (cy < 0 || cy >= GRID || cx < 0 || cx >= GRID) continue;
+        const eff = bulletTerrainEffect(state.map[cy][cx]);
+        if (eff.destroysTerrain && brickCell === null) {
+          brickCell = [cy, cx];
         }
+        if (eff.consumed) {
+          blocked = true;
+        }
+      }
+      if (brickCell) {
+        applyBulletToCell(state, brickCell[0], brickCell[1]);
+        bullet.owner.bullet = null;
+        continue;
+      }
+      if (blocked) {
         bullet.owner.bullet = null;
         continue;
       }
@@ -337,8 +360,8 @@ const SPAWN_INTERVAL = 30; // ~3 seconds
       state.lives -= 1;
       if (state.lives > 0) {
         // Respawn player at spawn point
-        state.player.x = 11;
-        state.player.y = 22;
+        state.player.x = PLAYER_SPAWN.x;
+        state.player.y = PLAYER_SPAWN.y;
         state.player.alive = true;
         state.player.invulnTimer = INVULN_DURATION;
         state.player.bullet = null;
@@ -379,8 +402,8 @@ const SPAWN_INTERVAL = 30; // ~3 seconds
     state.status = 'playing';
     state.paused = false;
     // Reset player
-    state.player.x = 11;
-    state.player.y = 22;
+    state.player.x = PLAYER_SPAWN.x;
+    state.player.y = PLAYER_SPAWN.y;
     state.player.dir = DIR.UP;
     state.player.alive = true;
     state.player.invulnTimer = 0;
@@ -398,15 +421,23 @@ const SPAWN_INTERVAL = 30; // ~3 seconds
       return;
     }
 
-    // Handle input
+    // Tick-based movement gating: tanks move every MOVE_INTERVAL steps so they
+    // travel ~half the per-step rate; bullets, AI timers, and spawning are
+    // unaffected and still advance every step (keeps firing/spawn rate snappy).
+    state.tick = (state.tick || 0) + 1;
+    const canMove = state.tick % MOVE_INTERVAL === 0;
+
+    // Handle input (player turns every step, but only advances on a move tick)
     if (input) {
-      handleInput(state, input);
+      handleInput(state, input, canMove);
     }
 
-    // Enemy AI and movement
+    // Enemy AI runs every step (turn/fire decisions); movement gated
     for (const enemy of state.enemies) {
       enemyAI(state, enemy, dt);
-      moveTank(state, enemy, enemy.dir);
+      if (canMove) {
+        moveTank(state, enemy, enemy.dir);
+      }
     }
 
     // Spawn enemies
@@ -425,10 +456,15 @@ const SPAWN_INTERVAL = 30; // ~3 seconds
     }
   }
 
-  function handleInput(state, input) {
+  function handleInput(state, input, canMove = true) {
     switch (input.type) {
       case 'move':
-        moveTank(state, state.player, input.dir);
+        // Always face the requested direction (responsive turning), only
+        // advance the tank when movement is allowed this step.
+        state.player.dir = input.dir;
+        if (canMove) {
+          moveTank(state, state.player, input.dir);
+        }
         break;
       case 'fire':
         fire(state, state.player);
@@ -519,5 +555,5 @@ const SPAWN_INTERVAL = 30; // ~3 seconds
     }
   }
 
-  return { TERRAIN, DIR, ENEMY_TYPE, ENEMY_POINTS, ENEMY_HP, GRID, CELL, TANK_SIZE, INITIAL_MAP, loadMap, isBlockingTerrain, bulletTerrainEffect, applyBulletToCell, createGame, canTankOccupy, moveTank, fire, stepBullets, SPAWN_POINTS, spawnEnemy, enemyAI, BASE_POS, destroyTank, hitBase, resetGame, togglePause, step, handleInput };
+  return { TERRAIN, DIR, ENEMY_TYPE, ENEMY_POINTS, ENEMY_HP, GRID, CELL, TANK_SIZE, INITIAL_MAP, loadMap, isBlockingTerrain, bulletTerrainEffect, applyBulletToCell, createGame, canTankOccupy, moveTank, fire, stepBullets, SPAWN_POINTS, PLAYER_SPAWN, MOVE_INTERVAL, spawnEnemy, enemyAI, BASE_POS, destroyTank, hitBase, resetGame, togglePause, step, handleInput };
 });

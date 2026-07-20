@@ -1,0 +1,45 @@
+# .spec-superflow.yaml — lightweight state machine
+# Derived data. Always rebuildable from artifacts. Lost/corrupt → fall back to content-level detection.
+
+# === Core state ===
+state: executing
+workflow: hotfix
+revision: 1
+
+# === Hashes (fast staleness detection) ===
+artifacts_hash: sha256:96b462334f73f89b9859d730494996ab919de1dfdfd12b70c15b40ab4e383ebf
+contract_hash: sha256:8ea7f1cbfa232dd7a27bf29df2db6412caaffdd6501d8e9492f4bc133d9e43c3
+
+# === Execution progress ===
+execution_mode: inline
+execution_plan_hash: sha256:f5ecb381b203ecedcd40b3806b343c0421c8e292511377e1a5259f0137bcadbc
+execution_plan_revision: 1
+batches_completed: 0
+test_result: pass
+spec_merged: true
+
+# === Metadata ===
+change_name: tank-battle-web-bugfix
+last_transition: 2026-07-20T01:36:44.351Z
+last_transition_from: approved-for-build
+last_transition_to: executing
+
+# === Decision points ===
+dp_0_decisions: 变更名: tank-battle-web-bugfix; 意图: 修复 tank-battle-web 的5个缺陷(己方出生点应在基地左侧/坦克速度过快/向上开火砖块只消右半左半残留/无开始界面/炮筒贴建筑重合); 约束: 沿用原生HTML/CSS/JS+Canvas零依赖,仅改engine.js与index.html; 范围: 仅这5个保持聚焦,不顺带重构; 沟通: 先起草方案再审阅; 流程: 用户选定hotfix轻量(新建变更,跳过spec-writer,最小contract+DP-3+执行计划+轻量收尾)
+dp_0_result: confirmed
+dp_0_confirmed: true
+dp_0_timestamp: 2026-07-20T01:03:09Z
+dp_1_result: null
+dp_1_timestamp: null
+dp_2_result: null
+dp_2_timestamp: null
+dp_3_result: approved: hotfix最小合同通过; 5任务(出生点改基地左侧{x:8,y:24}/降速MOVE_INTERVAL=2/子弹居中命中正前两列/加start开始界面/炮筒收缩进车身); 仅改engine.js+index.html; 无歧义
+dp_3_timestamp: 2026-07-20T01:35:05Z
+dp_4_result: inline: plan revision 1; user-confirmed; hotfix轻量:5个针对性缺陷修复,当前会话直接改engine.js+index.html,1波1评审
+dp_4_timestamp: 2026-07-20T01:36:34.784Z
+dp_5_result: null
+dp_5_timestamp: null
+dp_6_result: null
+dp_6_timestamp: null
+dp_7_result: null
+dp_7_timestamp: null

@@ -126,13 +126,15 @@
 
       switch (tank.dir) {
         case E.DIR.UP:
-          ctx.fillRect(centerX - 3, y - barrelLength + 4, 6, barrelLength);
+          // Barrel from center to top edge — stays inside the footprint so it
+          // never overlaps an adjacent building.
+          ctx.fillRect(centerX - 3, y, 6, barrelLength);
           break;
         case E.DIR.DOWN:
           ctx.fillRect(centerX - 3, centerY, 6, barrelLength);
           break;
         case E.DIR.LEFT:
-          ctx.fillRect(x - barrelLength + 4, centerY - 3, barrelLength, 6);
+          ctx.fillRect(x, centerY - 3, barrelLength, 6);
           break;
         case E.DIR.RIGHT:
           ctx.fillRect(centerX, centerY - 3, barrelLength, 6);
@@ -143,12 +145,19 @@
     // Draw a bullet
     function drawBullet(bullet) {
       ctx.fillStyle = COLORS.BULLET;
-      ctx.fillRect(
-        bullet.x * E.CELL + E.CELL / 4,
-        bullet.y * E.CELL + E.CELL / 4,
-        E.CELL / 2,
-        E.CELL / 2
-      );
+      const half = E.CELL / 2;
+      // Center the bullet on the tank's barrel axis. The bullet's logical cell
+      // sits on one column/row of the 2-wide front; shift it a quarter cell
+      // toward the tank center so it visually lines up with the centered
+      // barrel instead of the off-center spawn column.
+      let ox = E.CELL / 4;
+      let oy = E.CELL / 4;
+      if (bullet.dir === E.DIR.UP || bullet.dir === E.DIR.DOWN) {
+        ox = -E.CELL / 4;
+      } else {
+        oy = -E.CELL / 4;
+      }
+      ctx.fillRect(bullet.x * E.CELL + ox, bullet.y * E.CELL + oy, half, half);
     }
 
     // Draw base
@@ -210,7 +219,7 @@
       ctx.fillText('Enter/R: 重来', hudX + 10, 255);
     }
 
-    // Draw overlay for pause/win/lose
+    // Draw overlay for pause/win/lose/start
     function drawOverlay() {
       if (state.status !== 'playing' || state.paused) {
         ctx.fillStyle = 'rgba(0, 0, 0, 0.7)';
@@ -221,7 +230,11 @@
         ctx.textAlign = 'center';
 
         let message = '';
-        if (state.status === 'won') {
+        let hint = '按 Enter 或 R 重来';
+        if (state.status === 'start') {
+          message = '坦克大战';
+          hint = '按 Enter 或 R 开始';
+        } else if (state.status === 'won') {
           message = '胜利!';
         } else if (state.status === 'lost') {
           message = '失败!';
@@ -232,7 +245,14 @@
         ctx.fillText(message, E.GRID * E.CELL / 2, canvas.height / 2 - 20);
 
         ctx.font = '16px Arial';
-        ctx.fillText('按 Enter 或 R 重来', E.GRID * E.CELL / 2, canvas.height / 2 + 20);
+        ctx.fillText(hint, E.GRID * E.CELL / 2, canvas.height / 2 + 20);
+
+        // Show controls on the start screen
+        if (state.status === 'start') {
+          ctx.font = '14px Arial';
+          ctx.fillStyle = '#AAAAAA';
+          ctx.fillText('方向键/WASD 移动 · 空格/J 开火 · P/ESC 暂停', E.GRID * E.CELL / 2, canvas.height / 2 + 50);
+        }
 
         ctx.textAlign = 'left';
       }

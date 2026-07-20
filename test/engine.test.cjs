@@ -275,3 +275,77 @@ test('handleInput: move 设置玩家朝向并尝试移动; fire 开火; pause �
   E.handleInput(s, { type: 'restart' });
   assert.strictEqual(s.status, 'playing');
 });
+
+// ---- bugfix: tank-battle-web-bugfix (5 fixes) ----
+
+test('玩家出生点在基地左侧 {8,24}', () => {
+  const E = Engine; const s = E.createGame();
+  assert.strictEqual(E.PLAYER_SPAWN.x, 8);
+  assert.strictEqual(E.PLAYER_SPAWN.y, 24);
+  assert.strictEqual(s.player.x, E.PLAYER_SPAWN.x);
+  assert.strictEqual(s.player.y, E.PLAYER_SPAWN.y);
+});
+
+test('createGame 初始状态为 start; step 在 start 时不推进', () => {
+  const E = Engine; const s = E.createGame();
+  assert.strictEqual(s.status, 'start');
+  const startY = s.player.y;
+  E.step(s, 1, { type: 'move', dir: E.DIR.UP });
+  assert.strictEqual(s.player.y, startY); // 开始界面冻结
+});
+
+test('step 移动节流: 每 MOVE_INTERVAL 步移动一次 (降速)', () => {
+  const E = Engine; const s = E.createGame();
+  s.status = 'playing';
+  s.spawnTimer = 999; // 避免敌人刷新干扰
+  s.player = { x: 13, y: 20, dir: E.DIR.UP, alive: true, invulnTimer: 0, bullet: null };
+  // 第 1 步: tick=1, canMove=false -> 转向但不前进
+  E.step(s, 1, { type: 'move', dir: E.DIR.UP });
+  assert.strictEqual(s.player.dir, E.DIR.UP);
+  assert.strictEqual(s.player.y, 20);
+  // 第 2 步: tick=2, canMove=true -> 前进一格
+  E.step(s, 1, { type: 'move', dir: E.DIR.UP });
+  assert.strictEqual(s.player.y, 19);
+});
+
+test('玩家被击毁后在出生点复活', () => {
+  const E = Engine; const s = E.createGame();
+  s.status = 'playing';
+  s.player.x = 13; s.player.y = 20; // 偏离出生点
+  s.lives = 3;
+  E.destroyTank(s, s.player);
+  assert.strictEqual(s.player.x, E.PLAYER_SPAWN.x);
+  assert.strictEqual(s.player.y, E.PLAYER_SPAWN.y);
+  assert.ok(s.player.invulnTimer > 0);
+});
+
+test('resetGame 将玩家重置到出生点', () => {
+  const E = Engine; const s = E.createGame();
+  s.player.x = 0; s.player.y = 0;
+  E.resetGame(s);
+  assert.strictEqual(s.player.x, E.PLAYER_SPAWN.x);
+  assert.strictEqual(s.player.y, E.PLAYER_SPAWN.y);
+});
+
+test('子弹命中正前方两格: 向上开火破坏邻列砖块 (修复只消右半)', () => {
+  const E = Engine; const s = E.createGame(); const T = E.TERRAIN;
+  // UP 子弹在右列 (x=14) 上移至 (14,9)。正前方两格为 (9,14) 与邻格 (9,13)。
+  // 仅在邻格放砖块, 模拟此前打不到的"左半"墙。
+  s.map[9][14] = T.EMPTY;
+  s.map[9][13] = T.BRICK;
+  s.player.bullet = { x: 14, y: 10, dir: E.DIR.UP, owner: s.player };
+  E.stepBullets(s, 1);
+  assert.strictEqual(s.map[9][13], T.EMPTY); // 邻列砖块被破坏
+  assert.strictEqual(s.player.bullet, null);
+});
+
+test('子弹命中正前方两格: 向右开火破坏邻行砖块', () => {
+  const E = Engine; const s = E.createGame(); const T = E.TERRAIN;
+  // RIGHT 子弹 (13,10) 右移至 (14,10)。正前方两格为 (10,14) 与邻格 (9,14)。
+  s.map[10][14] = T.EMPTY;
+  s.map[9][14] = T.BRICK;
+  s.player.bullet = { x: 13, y: 10, dir: E.DIR.RIGHT, owner: s.player };
+  E.stepBullets(s, 1);
+  assert.strictEqual(s.map[9][14], T.EMPTY);
+  assert.strictEqual(s.player.bullet, null);
+});
