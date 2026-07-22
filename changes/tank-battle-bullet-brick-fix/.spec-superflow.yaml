@@ -2,7 +2,7 @@
 # Derived data. Always rebuildable from artifacts. Lost/corrupt → fall back to content-level detection.
 
 # === Core state ===
-state: executing
+state: closing
 workflow: hotfix
 revision: 1
 
@@ -20,9 +20,9 @@ spec_merged: true
 
 # === Metadata ===
 change_name: tank-battle-bullet-brick-fix
-last_transition: 2026-07-22T14:44:45.538Z
-last_transition_from: approved-for-build
-last_transition_to: executing
+last_transition: 2026-07-22T15:26:46.267Z
+last_transition_from: executing
+last_transition_to: closing
 
 # === Decision points ===
 dp_0_decisions: 变更名: tank-battle-bullet-brick-fix; 意图: 修复子弹打击砖块残留bug(1.每发子弹只消除四分之一砖块,应改为近坦克方的二分之一; 2.坦克紧靠砖块时不能消除紧邻砖块,而消除更远一块); 约束: 沿用原生HTML/CSS/JS+Canvas零依赖,主要改engine.js子弹-砖块碰撞逻辑,如渲染确需才触index.html; 范围: 仅此2个子弹-砖块行为,保持聚焦不顺带重构; 沟通: 先起草方案再审阅; artifact_language=zh-CN; workflow_path=hotfix(官方推荐hotfix且用户采纳,对齐)
