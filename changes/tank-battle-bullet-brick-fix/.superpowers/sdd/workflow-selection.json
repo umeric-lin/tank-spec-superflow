@@ -1,0 +1,33 @@
+{
+  "schema_version": 1,
+  "available_modes": [
+    "full",
+    "hotfix",
+    "tweak"
+  ],
+  "facts": {
+    "task_count": 2,
+    "file_count": 1,
+    "config_doc_only": "no",
+    "schema_api_change": "no",
+    "new_module": "no",
+    "uncertainty": "low"
+  },
+  "missing_facts": [],
+  "status": "ready",
+  "recommendation": {
+    "mode": "hotfix",
+    "reasons": [
+      "Bounded code work is within the hotfix thresholds."
+    ]
+  },
+  "created_at": "2026-07-22T14:21:12.406Z",
+  "selection": {
+    "mode": "hotfix",
+    "reason": "用户选定hotfix: 残留子弹-砖块碰撞逻辑bug(每发只消四分之一应改近坦克方二分之一; 紧邻砖块打不到而打到更远一块); 上次hotfix该处修复失败,需可评审的最小契约避免重蹈覆辙",
+    "followed_recommendation": true,
+    "acknowledged_non_recommendation": false,
+    "selected_at": "2026-07-22T14:21:44.671Z"
+  },
+  "hash": "sha256:e6d230e0eaab5cd4a3e31c6ad3f6b0fec2374fbf4371d6e8d8367e18f8f5f081"
+}

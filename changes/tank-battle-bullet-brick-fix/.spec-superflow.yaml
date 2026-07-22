@@ -1,0 +1,45 @@
+# .spec-superflow.yaml — lightweight state machine
+# Derived data. Always rebuildable from artifacts. Lost/corrupt → fall back to content-level detection.
+
+# === Core state ===
+state: executing
+workflow: hotfix
+revision: 1
+
+# === Hashes (fast staleness detection) ===
+artifacts_hash: null
+contract_hash: sha256:787ed1f469fe93d465c7fbddb7eba39700dfa0850b39fdb8a9a1bcd5907ea7ac
+
+# === Execution progress ===
+execution_mode: batch-inline
+execution_plan_hash: sha256:564195860aee0e9e391fe98885c9f7a3307e97751ab415a06cc23db6db44b76e
+execution_plan_revision: 1
+batches_completed: 1
+test_result: pass
+spec_merged: true
+
+# === Metadata ===
+change_name: tank-battle-bullet-brick-fix
+last_transition: 2026-07-22T14:44:45.538Z
+last_transition_from: approved-for-build
+last_transition_to: executing
+
+# === Decision points ===
+dp_0_decisions: 变更名: tank-battle-bullet-brick-fix; 意图: 修复子弹打击砖块残留bug(1.每发子弹只消除四分之一砖块,应改为近坦克方的二分之一; 2.坦克紧靠砖块时不能消除紧邻砖块,而消除更远一块); 约束: 沿用原生HTML/CSS/JS+Canvas零依赖,主要改engine.js子弹-砖块碰撞逻辑,如渲染确需才触index.html; 范围: 仅此2个子弹-砖块行为,保持聚焦不顺带重构; 沟通: 先起草方案再审阅; artifact_language=zh-CN; workflow_path=hotfix(官方推荐hotfix且用户采纳,对齐)
+dp_0_result: confirmed
+dp_0_confirmed: true
+dp_0_timestamp: 2026-07-22T14:23:03Z
+dp_1_result: null
+dp_1_timestamp: null
+dp_2_result: null
+dp_2_timestamp: null
+dp_3_result: approved: hotfix最小合同通过; 2任务(1.每发摧毁近坦克方二分之一=车身正面全部砖格最多2格,反转上版'不增强威力'决定; 2.紧靠砖块时先判紧邻前排2格、命中紧邻砖块而非更远一块); 仅改engine.js fire()/stepBullets(); 用户确认每发2格(二分之一); 无歧义遗留
+dp_3_timestamp: 2026-07-22T14:36:43Z
+dp_4_result: batch-inline: plan revision 1; user-confirmed; user-selected batch-inline(官方推荐对齐); 2任务串行直改engine.js fire()/stepBullets(); TDD
+dp_4_timestamp: 2026-07-22T14:44:00.121Z
+dp_5_result: null
+dp_5_timestamp: null
+dp_6_result: pass: 轻量收尾验证通过 - node --check engine.js OK; 38/38测试通过(3新TDD+35原有无回归); 4文件非空(engine.js/test/contract/review); wave fixes review receipt pass(1bf82bb..1663b4e); 仅改engine.js无作用域外溢; hotfix无delta specs
+dp_6_timestamp: 2026-07-22T15:09:43Z
+dp_7_result: confirmed: hotfix完成-子弹砖块2缺陷修复(每发摧毁近坦克方二分之一;紧靠砖块命中紧邻非更远); ff-merge 1663b4e到main; 38/38测试; wave fixes pass receipt; 轻量收尾DP-6 pass; 无delta specs; decision-point-audit.md已生成
+dp_7_timestamp: 2026-07-22T15:25:59Z
