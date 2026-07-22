@@ -85,6 +85,30 @@ const MOVE_INTERVAL = 2; // Tanks move every N steps (~5 cells/sec at 10Hz); bul
     }
   }
 
+  // Strike the two cells in the tank's 2-wide front at grid position (y, x)
+  // along direction `dir`. Destroy EVERY brick cell among them (the half of
+  // the brick block nearer the tank -- "二分之一", not just one cell's
+  // "四分之一"), and report whether any brick was destroyed and whether any
+  // terrain consumed (blocked) the bullet. Steel blocks without being
+  // destroyed; ocean/grass/empty are passed through.
+  function strikeFrontCells(state, dir, y, x) {
+    const frontCells = (dir === DIR.UP || dir === DIR.DOWN)
+      ? [[y, x], [y, x - 1]]
+      : [[y, x], [y - 1, x]];
+    let hitBrick = false;
+    let blocked = false;
+    for (const [cy, cx] of frontCells) {
+      if (cy < 0 || cy >= GRID || cx < 0 || cx >= GRID) continue;
+      const eff = bulletTerrainEffect(state.map[cy][cx]);
+      if (eff.destroysTerrain) {
+        applyBulletToCell(state, cy, cx);
+        hitBrick = true;
+      }
+      if (eff.consumed) blocked = true;
+    }
+    return { hitBrick, blocked };
+  }
+
   function createGame() {
     return {
       map: loadMap(),
@@ -203,6 +227,15 @@ const MOVE_INTERVAL = 2; // Tanks move every N steps (~5 cells/sec at 10Hz); bul
         bulletY = tank.y + 1;
         break;
     }
+    // Task 2: Before spawning a traveling bullet, strike the immediately-
+    // adjacent front cells (the spawn row/column). If a brick is there,
+    // destroy the near half and consume the shot in place -- otherwise the
+    // bullet would skip the adjacent brick and hit the cell beyond.
+    const { hitBrick, blocked } = strikeFrontCells(state, tank.dir, bulletY, bulletX);
+    if (hitBrick || blocked) {
+      tank.bullet = null;
+      return true;
+    }
     tank.bullet = { x: bulletX, y: bulletY, dir: tank.dir, owner: tank };
     return true;
   }
@@ -274,31 +307,11 @@ const MOVE_INTERVAL = 2; // Tanks move every N steps (~5 cells/sec at 10Hz); bul
 
       // Step 3: Check terrain. A bullet is a 1-cell point spawned on one
       // column/row of the tank's 2-wide front, so it must strike BOTH front
-      // cells: its own cell plus the adjacent cell toward the tank center.
-      // Otherwise a vertical shot only ever hits one column of a brick wall
-      // (the "right half" bug). Destroy the first brick found; consume on any
+      // cells. Destroy EVERY brick cell among them (the near half,
+      // "二分之一", not just one cell's "四分之一"); consume on any
       // blocking terrain (brick/steel), pass through ocean/grass.
-      const frontCells = (bullet.dir === DIR.UP || bullet.dir === DIR.DOWN)
-        ? [[newY, newX], [newY, newX - 1]]
-        : [[newY, newX], [newY - 1, newX]];
-      let brickCell = null;
-      let blocked = false;
-      for (const [cy, cx] of frontCells) {
-        if (cy < 0 || cy >= GRID || cx < 0 || cx >= GRID) continue;
-        const eff = bulletTerrainEffect(state.map[cy][cx]);
-        if (eff.destroysTerrain && brickCell === null) {
-          brickCell = [cy, cx];
-        }
-        if (eff.consumed) {
-          blocked = true;
-        }
-      }
-      if (brickCell) {
-        applyBulletToCell(state, brickCell[0], brickCell[1]);
-        bullet.owner.bullet = null;
-        continue;
-      }
-      if (blocked) {
+      const { hitBrick, blocked } = strikeFrontCells(state, bullet.dir, newY, newX);
+      if (hitBrick || blocked) {
         bullet.owner.bullet = null;
         continue;
       }

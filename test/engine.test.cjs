@@ -349,3 +349,41 @@ test('子弹命中正前方两格: 向右开火破坏邻行砖块', () => {
   assert.strictEqual(s.map[9][14], T.EMPTY);
   assert.strictEqual(s.player.bullet, null);
 });
+
+// ---- bugfix: tank-battle-bullet-brick-fix (2 fixes) ----
+
+test('Task1: 子弹命中正面双砖块一并摧毁(近坦克方二分之一), 非仅一格(四分之一)', () => {
+  const E = Engine; const s = E.createGame(); const T = E.TERRAIN;
+  // UP 子弹 (14,10) 上移至 (14,9); 正前方两格 (9,14) 与 (9,13) 均为砖块。
+  s.map[9][14] = T.BRICK; s.map[9][13] = T.BRICK;
+  s.player.bullet = { x: 14, y: 10, dir: E.DIR.UP, owner: s.player };
+  E.stepBullets(s, 1);
+  assert.strictEqual(s.map[9][14], T.EMPTY, '正面右列砖块应被摧毁');
+  assert.strictEqual(s.map[9][13], T.EMPTY, '正面左列砖块应一并摧毁(二分之一, 非四分之一)');
+  assert.strictEqual(s.player.bullet, null);
+});
+
+test('Task1: 向右开火命中正面双砖块一并摧毁', () => {
+  const E = Engine; const s = E.createGame(); const T = E.TERRAIN;
+  // RIGHT 子弹 (13,10) 右移至 (14,10); 正前方两格 (10,14) 与 (9,14) 均为砖块。
+  s.map[10][14] = T.BRICK; s.map[9][14] = T.BRICK;
+  s.player.bullet = { x: 13, y: 10, dir: E.DIR.RIGHT, owner: s.player };
+  E.stepBullets(s, 1);
+  assert.strictEqual(s.map[10][14], T.EMPTY);
+  assert.strictEqual(s.map[9][14], T.EMPTY);
+  assert.strictEqual(s.player.bullet, null);
+});
+
+test('Task2: 坦克紧靠砖块开火命中紧邻砖块并消耗(非跳到更远一块)', () => {
+  const E = Engine; const s = E.createGame(); const T = E.TERRAIN;
+  // 玩家 (13,20) 朝上; 紧邻前排 (19,13)/(19,14) 与更远排 (18,13)/(18,14) 均放砖块。
+  s.player = { x: 13, y: 20, dir: E.DIR.UP, alive: true, invulnTimer: 0, bullet: null };
+  s.map[19][13] = T.BRICK; s.map[19][14] = T.BRICK; // 紧邻前排
+  s.map[18][13] = T.BRICK; s.map[18][14] = T.BRICK; // 更远排
+  E.fire(s, s.player);
+  assert.strictEqual(s.map[19][13], T.EMPTY, '紧邻左列砖块应被摧毁');
+  assert.strictEqual(s.map[19][14], T.EMPTY, '紧邻右列砖块应被摧毁');
+  assert.strictEqual(s.map[18][13], T.BRICK, '更远排不应被波及');
+  assert.strictEqual(s.map[18][14], T.BRICK, '更远排不应被波及');
+  assert.strictEqual(s.player.bullet, null, '子弹应于紧邻排消耗, 不再前行');
+});
